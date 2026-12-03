@@ -1,0 +1,6 @@
+{
+  "max_errors": 0,
+  "max_ping_p95_increase_pct": 20,
+  "max_ping_p95_ms": 60,
+  "min_connected": 1
+}

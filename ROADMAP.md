@@ -15,8 +15,8 @@ two reports and explain a regression without reading raw JSON.
 
 ## 0.6: build a report workbench
 
-- Offline terminal inspector: read a report, see a run's health at a glance,
-  compare with a baseline, and keep the compact layout readable.
+- Implemented for the prerelease: offline terminal inspector, compact layout,
+  raw baseline comparison and CI-ready Markdown summaries.
 - Next: a local report library with search, retention, recovery from partial
   writes and a copyable summary for incident and performance reviews.
 - Release gate: inspect a clean run, a refused connection and a degraded

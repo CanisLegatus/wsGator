@@ -21,7 +21,7 @@ All modes support `ws://`, verified `wss://`, custom HTTP headers, a WebSocket s
 
 ## Install
 
-Requires Rust **1.88+** and a native build toolchain (a C compiler is needed for the TLS dependency).
+Requires Rust **1.88+** and a native build toolchain (a C compiler is needed for the TLS dependency). Release CI pins Rust **1.100.1**; a separate job tests the 1.88.0 minimum.
 
 ```sh
 git clone https://github.com/CanisLegatus/wsGator.git
@@ -213,6 +213,48 @@ checks, the two reports must use matching Ping/Pong schedules, requested
 connection counts, durations, intervals and timeouts. The baseline p95 must
 be positive. Choose a baseline with enough samples to be meaningful. The
 command intentionally does not print the report's target.
+
+### Inspect saved runs in the terminal
+
+```sh
+wsgator inspect docs/examples/regression-report.json \
+  --baseline docs/examples/reference-report.json
+```
+
+[![Offline inspector comparing two saved sample reports](docs/assets/report-inspector.svg)](docs/assets/report-inspector.svg)
+
+The example is synthetic; it does not start a server or send traffic. The
+inspector shows coverage, errors, handshake p95 and heartbeat p95. Tab or
+`1`/`2` changes the view; arrow keys scroll; `q` or Esc returns to the shell.
+Narrow terminals use a compact layout, and `NO_COLOR=1` keeps text status
+indicators. The comparison column shows raw differences; use a matching
+baseline and `check` for a CI decision. Targets and free-form report values
+are intentionally hidden.
+
+### Review a run in CI
+
+Send a Markdown summary of a saved report to the GitHub Actions job summary,
+then use the independent threshold check to set the job result:
+
+```sh
+wsgator digest report.json --baseline baseline.json >> "$GITHUB_STEP_SUMMARY"
+wsgator check report.json --policy ci-thresholds.json --baseline baseline.json
+```
+
+Omit the baseline argument when you only want a standalone summary. Baseline
+deltas appear only when recorded settings match and neither run was
+interrupted. Matching settings do not prove matching test conditions.
+No endpoint or raw application data is included in the Markdown.
+
+Try a full offline example from the repository after `cargo build --workspace --locked`:
+
+```sh
+bash scripts/demo-report-workflow.sh
+```
+
+The sample reports are synthetic: p95 goes from 40 to 52 ms (+30%). An
+absolute limit of 60 ms would pass, but the configured +20% regression gate
+fails as intended.
 
 ### Prometheus export
 

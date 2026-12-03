@@ -13,8 +13,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: '1.100.1'
           components: rustfmt, clippy
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -25,9 +26,12 @@ jobs:
           cargo build --workspace --locked
           python3 -m pip install pyte==0.8.2
           python3 scripts/tui_smoke.py
+          python3 scripts/inspector_smoke.py
       - name: Check offline report contracts
         if: runner.os == 'Linux'
-        run: python3 -m unittest discover -s scripts -p 'test_qa_*.py'
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_qa_*.py'
+          bash scripts/demo-report-workflow.sh
   msrv:
     runs-on: ubuntu-latest
     steps:
@@ -36,9 +40,9 @@ jobs:
         with:
           toolchain: '1.88.0'
       - run: cargo test --workspace --locked
-  publish-rc-1:
-    name: Publish v0.5.0-rc.1 prerelease
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.5.0-rc.1' && github.repository == 'CanisLegatus/wsGator'
+  publish-prerelease:
+    name: Publish v0.6.0-rc.1 prerelease
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.6.0-rc.1' && github.repository == 'CanisLegatus/wsGator'
     needs: [test, msrv]
     permissions:
       contents: write
@@ -52,8 +56,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.5.0-rc.1
-          grep -Fx 'version = "0.5.0-rc.1"' wsgator/Cargo.toml
+          tag=v0.6.0-rc.1
+          grep -Fx 'version = "0.6.0-rc.1"' wsgator/Cargo.toml
           existing="$(git ls-remote origin "refs/tags/$tag")"
           if [[ -n "$existing" ]]; then
             echo "Tag already exists; refusing to replace it."

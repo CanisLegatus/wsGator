@@ -1,5 +1,7 @@
 mod check;
+mod digest;
 mod metrics_export;
+mod offline_view;
 
 use clap::{Arg, ArgAction, Command, CommandFactory, FromArgMatches, Parser};
 use std::{
@@ -18,6 +20,43 @@ use wsgator::config::Config;
 struct Metrics {
     /// wsGator JSON report (schema v1)
     report: PathBuf,
+}
+
+#[derive(clap::Args)]
+struct ReportPair {
+    /// wsGator JSON report (schema v1)
+    report: PathBuf,
+    /// Optional previous report
+    #[arg(long)]
+    baseline: Option<PathBuf>,
+}
+
+impl ReportPair {
+    fn read(&self) -> Result<(Vec<u8>, Option<Vec<u8>>), String> {
+        let current = check::read_json(&self.report)?;
+        let baseline = self.baseline.as_deref().map(check::read_json).transpose()?;
+        Ok((current, baseline))
+    }
+}
+
+#[derive(Parser)]
+#[command(
+    name = "wsgator digest",
+    about = "Summarize a saved report in Markdown"
+)]
+struct Digest {
+    #[command(flatten)]
+    files: ReportPair,
+}
+
+#[derive(Parser)]
+#[command(
+    name = "wsgator inspect",
+    about = "Open saved reports in the offline terminal inspector"
+)]
+struct Inspect {
+    #[command(flatten)]
+    files: ReportPair,
 }
 
 #[tokio::main]
@@ -39,9 +78,36 @@ async fn main() -> ExitCode {
         );
         return metrics(options);
     }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("digest")) {
+        let options = Digest::parse_from(
+            std::iter::once(std::ffi::OsString::from("wsgator digest"))
+                .chain(std::env::args_os().skip(2)),
+        );
+        let output = options.files.read().and_then(|(current, baseline)| {
+            digest::render_markdown(&current, baseline.as_deref()).map_err(str::to_string)
+        });
+        return print_offline(output, "digest");
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("inspect")) {
+        let options = Inspect::parse_from(
+            std::iter::once(std::ffi::OsString::from("wsgator inspect"))
+                .chain(std::env::args_os().skip(2)),
+        );
+        return match offline_view::run(&options.files.report, options.files.baseline.as_deref())
+            .await
+        {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("wsGator inspect: {error}");
+                ExitCode::from(2)
+            }
+        };
+    }
     let matches = Config::command()
         .subcommand(Command::new("check").about("Check thresholds in a saved JSON report"))
         .subcommand(Command::new("metrics").about("Export a saved JSON report for Prometheus"))
+        .subcommand(Command::new("digest").about("Summarize a saved JSON report in Markdown"))
+        .subcommand(Command::new("inspect").about("Open saved reports in the terminal inspector"))
         .subcommand(
             Command::new("tui")
                 .about("Open the persistent interactive control deck")
@@ -56,7 +122,7 @@ async fn main() -> ExitCode {
     if let Some(("tui", args)) = matches.subcommand() {
         return interactive(args.get_flag("no-profile"), Some(&matches)).await;
     }
-    if let Some(name @ ("check" | "metrics")) = matches.subcommand_name() {
+    if let Some(name @ ("check" | "metrics" | "digest" | "inspect")) = matches.subcommand_name() {
         Config::command()
             .error(
                 clap::error::ErrorKind::InvalidSubcommand,
@@ -126,17 +192,21 @@ async fn interactive(no_profile: bool, matches: Option<&clap::ArgMatches>) -> Ex
 
 fn metrics(options: Metrics) -> ExitCode {
     let output = check::read_json(&options.report)
-        .and_then(|bytes| metrics_export::to_prometheus(&bytes).map_err(str::to_string))
-        .and_then(|text| {
-            io::stdout()
-                .lock()
-                .write_all(text.as_bytes())
-                .map_err(|e| e.to_string())
-        });
+        .and_then(|bytes| metrics_export::to_prometheus(&bytes).map_err(str::to_string));
+    print_offline(output, "metrics")
+}
+
+fn print_offline(output: Result<String, String>, command: &str) -> ExitCode {
+    let output = output.and_then(|text| {
+        io::stdout()
+            .lock()
+            .write_all(text.as_bytes())
+            .map_err(|e| e.to_string())
+    });
     match output {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("wsGator metrics: {error}");
+            eprintln!("wsGator {command}: {error}");
             ExitCode::from(2)
         }
     }
