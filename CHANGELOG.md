@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.9.0
+
+- Single-connection `probe` for explicitly authorized WebSocket endpoints;
+  verified TLS and hostname, independent stage results, no redirects or retries.
+- `lab` with its own local fixture verifies heartbeat, subscription and expected
+  event. It reports application latency separately from heartbeat latency.
+- `check`, `metrics`, `digest` and `recovery` work offline on saved data.
+  Versionable CI gates catch a regression even when an absolute limit passes.
+- `inspect`, `catalog` and `browse` support an offline workflow for reviewing,
+  filtering and comparing saved runs. Includes compact terminal layouts,
+  keyboard shortcuts and screenshots.
+- Diagnostic downloads for Linux, macOS and Windows, with SHA-256 files; one
+  Containerfile verified with Docker and Podman. The diagnostic builds omit
+  the load command path.
+- Updated affected dependencies and added a RustSec release gate. Release CI
+  uses Rust 1.100.1 and separately tests the 1.88.0 minimum.
+- WebSocket transport loads still use the existing single-machine engine
+  and profiles; this release does not add amplification or distribution.
+
+## 0.4.0
+
+Persistent terminal control deck and local demo, headless WebSocket modes,
+report schema v1, pacing, linear ramp and increasing step profiles.
