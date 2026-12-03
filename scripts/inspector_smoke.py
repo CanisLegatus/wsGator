@@ -68,7 +68,49 @@ def run(no_color, stop_by_signal):
         os.close(slave)
 
 
+def run_browse():
+    master, slave = pty.openpty()
+    original = termios.tcgetattr(slave)
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+    child = None
+    screen = pyte.Screen(80, 24)
+    stream = pyte.Stream(screen)
+    decode = codecs.getincrementaldecoder("utf-8")("replace")
+    try:
+        child = subprocess.Popen(
+            [str(APP), "browse", str(EXAMPLES)], stdin=slave, stdout=slave,
+            stderr=slave, env=dict(os.environ, TERM="xterm-256color"),
+            start_new_session=True,
+        )
+
+        def expect(text):
+            end = time.monotonic() + 6
+            while text not in "\n".join(screen.display):
+                assert child.poll() is None, (child.returncode, screen.display)
+                assert time.monotonic() < end, (text, screen.display)
+                if select.select([master], [], [], 0.1)[0]:
+                    stream.feed(decode.decode(os.read(master, 65536)))
+
+        expect("ARCHIVE")
+        os.write(master, b"b")
+        expect("Base #1")
+        os.write(master, b"\x1b[B\r")
+        expect("OFFLINE INSPECTOR")
+        expect("52.000")
+        expect("40.000")
+        os.write(master, b"q")
+        assert child.wait(timeout=5) == 0
+        assert termios.tcgetattr(slave) == original
+    finally:
+        if child is not None and child.poll() is None:
+            child.kill()
+            child.wait(timeout=5)
+        os.close(master)
+        os.close(slave)
+
+
 if __name__ == "__main__":
     run(no_color=False, stop_by_signal=False)
     run(no_color=True, stop_by_signal=True)
+    run_browse()
     print("Inspector PTY passed: baseline, tabs, no color, quit, SIGINT, terminal restoration.")

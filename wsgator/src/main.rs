@@ -1,4 +1,5 @@
 mod archive;
+mod archive_view;
 mod check;
 mod contract_demo;
 mod digest;
@@ -116,6 +117,19 @@ struct Probe {
     json: bool,
 }
 
+#[derive(Parser)]
+#[command(
+    name = "wsgator browse",
+    about = "Choose saved reports and a baseline in the terminal"
+)]
+struct Browse {
+    /// Local directory of reports (not recursive)
+    directory: PathBuf,
+    /// Include only failed, interrupted or incomplete runs
+    #[arg(long)]
+    problems: bool,
+}
+
 fn direct_args<T: Parser>(name: &str) -> T {
     T::parse_from(
         std::iter::once(std::ffi::OsString::from(format!("wsgator {name}")))
@@ -132,6 +146,7 @@ fn with_diagnostic_commands(root: Command) -> Command {
         .subcommand(Command::new("inspect").about("Open saved reports in the terminal inspector"))
         .subcommand(Command::new("lab").about("Run a fixed demo on a built-in local fixture"))
         .subcommand(Command::new("catalog").about("List saved reports in a local directory"))
+        .subcommand(Command::new("browse").about("Choose saved reports in the terminal"))
         .subcommand(
             Command::new("recovery").about("Check sustained recovery in saved measurement windows"),
         )
@@ -164,6 +179,7 @@ async fn main() -> ExitCode {
         }
         Some("lab") => return run_lab(direct_args("lab")).await,
         Some("catalog") => return catalog(direct_args("catalog")),
+        Some("browse") => return browse(direct_args("browse")).await,
         Some("recovery") => return recovery(direct_args("recovery")),
         Some("probe") => return run_probe(direct_args("probe")).await,
         _ => {}
@@ -204,8 +220,8 @@ async fn full_cli(no_arguments: bool) -> ExitCode {
         return interactive(args.get_flag("no-profile"), Some(&matches)).await;
     }
     if let Some(
-        name @ ("check" | "metrics" | "digest" | "inspect" | "lab" | "catalog" | "recovery"
-        | "probe"),
+        name @ ("check" | "metrics" | "digest" | "inspect" | "lab" | "catalog" | "browse"
+        | "recovery" | "probe"),
     ) = matches.subcommand_name()
     {
         Config::command()
@@ -347,13 +363,7 @@ fn catalog(options: Catalog) -> ExitCode {
         )
         .unwrap();
         for entry in entries {
-            use archive::ArchiveStatus::*;
-            let status = match entry.status {
-                Completed => "OK",
-                Incomplete => "INCOMPLETE",
-                Failed => "FAILED",
-                Interrupted => "INTERRUPTED",
-            };
+            let status = entry.status.label();
             let connected = format!("{}/{}", entry.connected, entry.requested_connections);
             let latency = entry
                 .heartbeat_p95_ms
@@ -462,4 +472,48 @@ async fn run_probe(options: Probe) -> ExitCode {
             }
         }
     }
+}
+
+async fn browse(options: Browse) -> ExitCode {
+    if let Err(error) = browse_reports(options).await {
+        eprintln!("wsGator browse: {error}");
+        return ExitCode::from(2);
+    }
+    ExitCode::SUCCESS
+}
+
+async fn browse_reports(options: Browse) -> Result<(), String> {
+    let entries = archive::list_archive(
+        &options.directory,
+        archive::MAX_ARCHIVE_FILES,
+        options.problems,
+    )
+    .map_err(|error| error.to_string())?;
+    let labels: Vec<_> = entries
+        .iter()
+        .map(|entry| archive_view::ArchiveEntry {
+            display_name: &entry.file_name,
+            status: entry.status.label(),
+            coverage_pct: Some(
+                100.0 * entry.connected as f64 / f64::from(entry.requested_connections),
+            ),
+            errors: Some(entry.error_count),
+            p95_ms: entry.heartbeat_p95_ms,
+        })
+        .collect();
+    let Some(selection) = archive_view::select_archive(&labels)
+        .await
+        .map_err(|error| error.to_string())?
+    else {
+        return Ok(());
+    };
+    let report = entries
+        .get(selection.current)
+        .ok_or("report selection is no longer available")?;
+    let baseline = selection
+        .baseline
+        .filter(|&index| index != selection.current)
+        .and_then(|index| entries.get(index))
+        .map(|entry| entry.source_path.as_path());
+    offline_view::run(&report.source_path, baseline).await
 }

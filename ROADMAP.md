@@ -20,8 +20,9 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
 
 - Implemented for the prerelease: offline terminal inspector, compact layout,
   raw baseline comparison and CI-ready Markdown summaries.
-- Next: a local report library with search, retention, recovery from partial
-  writes and a copyable summary for incident and performance reviews.
+- A read-only local catalog and terminal picker now connect saved runs to
+  the inspector. Next: a local report library with search, retention and
+  recovery from partial writes, without silently deleting reports.
 - Release gate: inspect a clean run, a refused connection and a degraded
   baseline in a real terminal and in screen-buffer tests. No network activity
   while inspecting a report. Include real visual documentation.
@@ -45,6 +46,12 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
   offline reports or one explicitly authorized diagnostic probe.
 - Recovery evidence from already measured windows. Missing data is not
   successful data, and the analyzer cannot create or send traffic.
+
+## 0.9: make the workflow easy to install and navigate
+
+- Tested diagnostic downloads and checksums for Windows, Linux and macOS.
+- Choose baseline and current directly in the terminal archive; no repeated
+  path typing and no network traffic from the archive or inspector.
 
 ## Beyond WebSocket
 

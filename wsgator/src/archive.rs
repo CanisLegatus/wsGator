@@ -20,10 +20,22 @@ pub enum ArchiveStatus {
     Interrupted,
 }
 
+impl ArchiveStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Completed => "OK",
+            Self::Incomplete => "INCOMPLETE",
+            Self::Failed => "FAILED",
+            Self::Interrupted => "INTERRUPTED",
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub struct ArchiveEntry {
     /// Escaped basename for display. It may differ from the actual path component.
     pub file_name: String,
+    pub(crate) source_path: PathBuf,
     pub status: ArchiveStatus,
     pub connected: u64,
     pub requested_connections: u32,
@@ -167,6 +179,7 @@ fn read_entry(path: &Path, name: &str) -> Option<ArchiveEntry> {
     let file_name = name.chars().flat_map(char::escape_default).collect();
     Some(ArchiveEntry {
         file_name,
+        source_path: path.to_owned(),
         status,
         connected: report.connected,
         requested_connections: report.requested_connections,

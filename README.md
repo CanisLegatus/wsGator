@@ -30,6 +30,12 @@ All modes support `ws://`, verified `wss://`, custom HTTP headers, a WebSocket s
 
 ## Install
 
+For reports, inspection, the local lab and a one-connection probe, download
+the diagnostic archive for your OS from [GitHub Releases](https://github.com/CanisLegatus/wsGator/releases)
+and verify its adjacent SHA-256 file. These unsigned builds are tested on the
+release runners. They do not include load generation; use a native source
+build for authorized load tests.
+
 Requires Rust **1.88+** and a native build toolchain (a C compiler is needed for the TLS dependency). Release CI pins Rust **1.100.1**; a separate job tests the 1.88.0 minimum.
 
 ```sh
@@ -312,6 +318,19 @@ The catalog lists status, connection coverage, recorded errors and heartbeat
 p95. It checks up to 100 JSON candidates in filename order without recursing,
 following links or writing to the archive. Files over 1 MiB and invalid or
 unsupported reports are skipped. The limit applies before filtering.
+
+### Browse the archive interactively
+
+```sh
+wsgator browse docs/examples
+wsgator browse ./reports --problems
+```
+
+[![Archive picker with two saved sample reports](docs/assets/report-archive.svg)](docs/assets/report-archive.svg)
+
+Use ↑/↓ to select a report, `b` to mark the baseline and Enter to open
+the selection. `q` or Esc returns to the shell. The picker reads the same
+bounded local archive as `catalog` and sends no traffic.
 
 ### Inspect saved runs in the terminal
 
