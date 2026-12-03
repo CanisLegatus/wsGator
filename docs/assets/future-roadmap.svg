@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="760" viewBox="0 0 780 760" role="img" aria-labelledby="title desc">
+<title id="title">wsGator roadmap after v0.17.0</title>
+<desc id="desc">Priority track: versioned policy, reusable CI, then actionable alerts. Parallel track: controlled application scenarios, measurement confidence, then a decision on protocol scope. All future cards are proposals.</desc>
+<rect x="0" y="0" width="780" height="760" rx="28" fill="#101b2b"/>
+<g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<text x="40" y="55" fill="#8de5c3" font-size="18" font-weight="700">WSGATOR · PRODUCT ROADMAP</text>
+<text x="40" y="101" fill="#f4f9ff" font-size="44" font-weight="700">After v0.17.0</text>
+<text x="40" y="135" fill="#adbed3" font-size="20" font-weight="400">Proposed milestones · no dates or releases implied</text>
+<rect x="40" y="162" width="700" height="64" rx="16" fill="#1b2b3d" stroke="#455a72"/>
+<text x="58" y="187" fill="#b3c9df" font-size="15" font-weight="700">SHIPPED BASELINE</text>
+<text x="58" y="210" fill="#e8f0f8" font-size="18" font-weight="400">Offline workbench · JUnit and HTML · local lab · diagnostic probe</text>
+<text x="40" y="268" fill="#8de5c3" font-size="23" font-weight="700">A · Regression CI first</text>
+<text x="410" y="268" fill="#a8c5ff" font-size="23" font-weight="700">B · Local test breadth</text>
+<rect x="40" y="286" width="330" height="132" rx="18" fill="#172f33" stroke="#8de5c3" stroke-opacity=".55"/>
+<text x="60" y="317" fill="#8de5c3" font-size="17" font-weight="700">A1 · P0</text>
+<text x="60" y="350" fill="#f0f7ff" font-size="25" font-weight="700">Pin policy + baseline</text>
+<text x="60" y="380" fill="#c9d8e7" font-size="17" font-weight="400">Explicit promotion; no green</text>
+<text x="60" y="402" fill="#c9d8e7" font-size="17" font-weight="400">result when data is missing.</text>
+<rect x="410" y="286" width="330" height="132" rx="18" fill="#1d2c45" stroke="#a8c5ff" stroke-opacity=".55"/>
+<text x="430" y="317" fill="#a8c5ff" font-size="17" font-weight="700">B1 · P1</text>
+<text x="430" y="350" fill="#f0f7ff" font-size="25" font-weight="700">Cover real behaviors</text>
+<text x="430" y="380" fill="#c9d8e7" font-size="17" font-weight="400">Deterministic local fixtures</text>
+<text x="430" y="402" fill="#c9d8e7" font-size="17" font-weight="400">and a coverage matrix.</text>
+<path d="M205 420v16m-6-6 6 6 6-6" fill="none" stroke="#8de5c3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M575 420v16m-6-6 6 6 6-6" fill="none" stroke="#a8c5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="40" y="444" width="330" height="132" rx="18" fill="#172f33" stroke="#8de5c3" stroke-opacity=".55"/>
+<text x="60" y="475" fill="#8de5c3" font-size="17" font-weight="700">A2 · P0</text>
+<text x="60" y="508" fill="#f0f7ff" font-size="25" font-weight="700">Make CI reusable</text>
+<text x="60" y="538" fill="#c9d8e7" font-size="17" font-weight="400">Consume saved reports; keep</text>
+<text x="60" y="560" fill="#c9d8e7" font-size="17" font-weight="400">JUnit and HTML on failures.</text>
+<rect x="410" y="444" width="330" height="132" rx="18" fill="#1d2c45" stroke="#a8c5ff" stroke-opacity=".55"/>
+<text x="430" y="475" fill="#a8c5ff" font-size="17" font-weight="700">B2 · P1</text>
+<text x="430" y="508" fill="#f0f7ff" font-size="25" font-weight="700">Verify measurements</text>
+<text x="430" y="538" fill="#c9d8e7" font-size="17" font-weight="400">Separate harness limits from</text>
+<text x="430" y="560" fill="#c9d8e7" font-size="17" font-weight="400">a measured regression.</text>
+<path d="M205 578v16m-6-6 6 6 6-6" fill="none" stroke="#8de5c3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M575 578v16m-6-6 6 6 6-6" fill="none" stroke="#a8c5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="40" y="602" width="330" height="132" rx="18" fill="#172f33" stroke="#8de5c3" stroke-opacity=".55"/>
+<text x="60" y="633" fill="#8de5c3" font-size="17" font-weight="700">A3 · P1</text>
+<text x="60" y="666" fill="#f0f7ff" font-size="25" font-weight="700">Alert on changes</text>
+<text x="60" y="696" fill="#c9d8e7" font-size="17" font-weight="400">Separate regressions, missing</text>
+<text x="60" y="718" fill="#c9d8e7" font-size="17" font-weight="400">data and workflow errors.</text>
+<rect x="410" y="602" width="330" height="132" rx="18" fill="#1d2c45" stroke="#a8c5ff" stroke-opacity=".55"/>
+<text x="430" y="633" fill="#a8c5ff" font-size="17" font-weight="700">B3 · LATER</text>
+<text x="430" y="666" fill="#f0f7ff" font-size="25" font-weight="700">Decide protocol scope</text>
+<text x="430" y="696" fill="#c9d8e7" font-size="17" font-weight="400">Only after evidence of need.</text>
+<text x="430" y="718" fill="#c9d8e7" font-size="17" font-weight="400">Offline captures come first.</text>
+</g>
+</svg>

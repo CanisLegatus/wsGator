@@ -7,7 +7,9 @@ A WebSocket load-testing control deck, written in Rust. Configure a mission, wat
 [![CI](https://github.com/CanisLegatus/wsGator/actions/workflows/ci.yml/badge.svg)](https://github.com/CanisLegatus/wsGator/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-green)](LICENSE)
 
-See [what shipped](CHANGELOG.md) and the [security policy](SECURITY.md).
+See [what shipped](CHANGELOG.md), the [product roadmap](ROADMAP.md) and the
+[security policy](SECURITY.md). The [future roadmap](docs/future-roadmap.md)
+shows what is proposed after v0.17.0.
 
 ## Choose a workflow
 
