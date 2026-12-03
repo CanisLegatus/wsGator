@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="241" viewBox="0 0 850 241" role="img" aria-labelledby="title">
+<title id="title">Offline SSE capture inspection showing a deliberately incomplete final block</title>
+<rect width="850" height="241" rx="14" fill="#101825"/>
+<rect width="850" height="31" rx="13" fill="#203044"/>
+<text x="24" y="20" fill="#d2e0eb" font-family="monospace" font-size="12">wsGator · captured offline diagnostic</text>
+<text x="23" y="58" fill="#80d7ec" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">$ wsgator sse sample-event-stream.sse --require-complete</text>
+<text x="23" y="80" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">wsGator SSE · saved capture only</text>
+<text x="23" y="102" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Complete events   2 (1 default, 1 named)</text>
+<text x="23" y="124" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Comments          1</text>
+<text x="23" y="146" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Retry directives  1 (counted, never executed)</text>
+<text x="23" y="168" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Data bytes        41</text>
+<text x="23" y="190" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Incomplete tail   present; not dispatched</text>
+<text x="23" y="212" fill="#ff8793" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">FAIL: unfinished final block</text>
+</svg>

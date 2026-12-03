@@ -55,9 +55,9 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
 
 ## Beyond WebSocket
 
-- Explore a common report model using **offline** SSE and gRPC sample
-  captures, with protocol-specific fields kept separate. Start with one
-  protocol only once the inspection and CI workflow is solid.
+- SSE now has an offline capture reader with aggregate-only output. Live
+  clients and replay are outside this scope. Explore offline gRPC capture
+  summaries separately only if they fit the same reporting workflow.
 - Explore OpenTelemetry export for aggregate results; start with offline
   artifacts and avoid attaching sensitive endpoints or raw messages.
 - Scale the number of reports that can be compared, not the breadth of targets

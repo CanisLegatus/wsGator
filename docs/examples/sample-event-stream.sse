@@ -1,0 +1,11 @@
+: synthetic keepalive
+id: local-example-001
+data: demo line one
+data: demo line two
+
+event: sample-update
+data: sample content
+
+retry: 1500
+
+data: the final block is intentionally incomplete

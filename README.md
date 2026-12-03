@@ -108,6 +108,28 @@ your authorized service, leave normal container networking enabled and run
 host with SELinux, use a dedicated sample directory and add `:Z` to that
 mount if its policy requires relabeling.
 
+## Inspect a saved SSE capture
+
+```sh
+wsgator sse docs/examples/sample-event-stream.sse
+wsgator sse docs/examples/sample-event-stream.sse --json
+wsgator sse docs/examples/sample-event-stream.sse --require-complete
+```
+
+This diagnostic reads a local `text/event-stream` capture up to 2 MiB.
+It does not connect to a server, send messages, follow retry directives,
+or replay anything. It reports aggregate event counts and payload sizes
+without displaying the event names, IDs or data.
+
+![Captured output showing an unfinished final SSE event block](docs/assets/sse-capture.svg)
+
+The included sample has two complete events and one unfinished block.
+Use `--expect-events 2` for an event-count check or `--require-complete` to
+make the unfinished final block a failure. A failed gate exits with code 1;
+invalid input exits with code 2.
+Only events terminated by a blank line count; data size includes LF separators
+between data lines. See the [EventSource parsing specification](https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream).
+
 ## Check an application contract locally
 
 ```sh

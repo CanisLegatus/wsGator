@@ -7,6 +7,7 @@ mod metrics_export;
 mod offline_view;
 mod probe;
 mod recovery;
+mod sse_capture;
 
 #[cfg(not(feature = "diagnostic-container"))]
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches};
@@ -40,8 +41,12 @@ struct ReportPair {
 
 impl ReportPair {
     fn read(&self) -> Result<(Vec<u8>, Option<Vec<u8>>), String> {
-        let current = check::read_json(&self.report)?;
-        let baseline = self.baseline.as_deref().map(check::read_json).transpose()?;
+        let current = check::read_local_input(&self.report)?;
+        let baseline = self
+            .baseline
+            .as_deref()
+            .map(check::read_local_input)
+            .transpose()?;
         Ok((current, baseline))
     }
 }
@@ -167,6 +172,25 @@ struct Browse {
     policy: Option<PathBuf>,
 }
 
+#[derive(Parser)]
+#[command(
+    name = "wsgator sse",
+    about = "Summarize a saved Server-Sent Events capture without networking"
+)]
+struct Sse {
+    /// Local text/event-stream capture (up to 2 MiB)
+    capture: PathBuf,
+    /// Write aggregate statistics as one JSON document
+    #[arg(long)]
+    json: bool,
+    /// Require exactly this number of complete events
+    #[arg(long)]
+    expect_events: Option<u64>,
+    /// Fail if the capture has an unfinished final block
+    #[arg(long)]
+    require_complete: bool,
+}
+
 fn direct_args<T: Parser>(name: &str) -> T {
     T::parse_from(
         std::iter::once(std::ffi::OsString::from(format!("wsgator {name}")))
@@ -184,6 +208,7 @@ fn with_diagnostic_commands(root: Command) -> Command {
         .subcommand(Command::new("lab").about("Run a fixed demo on a built-in local fixture"))
         .subcommand(Command::new("catalog").about("List saved reports in a local directory"))
         .subcommand(Command::new("browse").about("Choose saved reports in the terminal"))
+        .subcommand(Command::new("sse").about("Summarize a saved SSE capture"))
         .subcommand(
             Command::new("recovery").about("Check sustained recovery in saved measurement windows"),
         )
@@ -217,6 +242,7 @@ async fn main() -> ExitCode {
         Some("lab") => return run_lab(direct_args("lab")).await,
         Some("catalog") => return catalog(direct_args("catalog")),
         Some("browse") => return browse(direct_args("browse")).await,
+        Some("sse") => return sse(direct_args("sse")),
         Some("recovery") => return recovery(direct_args("recovery")),
         Some("probe") => return run_probe(direct_args("probe")).await,
         _ => {}
@@ -330,7 +356,7 @@ async fn interactive(no_profile: bool, matches: Option<&clap::ArgMatches>) -> Ex
 }
 
 fn metrics(options: Metrics) -> ExitCode {
-    let output = check::read_json(&options.report)
+    let output = check::read_local_input(&options.report)
         .and_then(|bytes| metrics_export::to_prometheus(&bytes).map_err(str::to_string));
     print_offline(output, "metrics")
 }
@@ -490,7 +516,7 @@ fn catalog(options: Catalog) -> ExitCode {
 
 fn recovery(options: Recovery) -> ExitCode {
     use recovery::RecoveryResult;
-    let result = check::read_json(&options.input)
+    let result = check::read_local_input(&options.input)
         .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "input must be UTF-8".into()))
         .and_then(|text| {
             recovery::analyze_recovery(&text).map_err(|error| {
@@ -663,4 +689,64 @@ fn policy_catalog(
             }
         })
         .collect())
+}
+
+fn sse(options: Sse) -> ExitCode {
+    let report = match check::read_local_input(&options.capture).and_then(|bytes| {
+        sse_capture::analyze_capture(bytes.as_slice()).map_err(|error| error.to_string())
+    }) {
+        Ok(report) => report,
+        Err(error) => return print_offline(Err(error), "sse"),
+    };
+    let mut failures = Vec::new();
+    if let Some(expected) = options.expect_events
+        && report.events != expected
+    {
+        failures.push(format!(
+            "expected {expected} complete events; observed {}",
+            report.events
+        ));
+    }
+    if options.require_complete && report.incomplete_block {
+        failures.push("unfinished final block".into());
+    }
+    let failed = !failures.is_empty();
+    let checked = options.require_complete || options.expect_events.is_some();
+    let output = if options.json {
+        let value = serde_json::json!({
+            "sse_capture_schema_version": 1,
+            "summary": report,
+            "verdict": if !checked { "not_requested" } else if failed { "fail" } else { "pass" },
+            "failures": failures,
+        });
+        format!("{value}\n")
+    } else {
+        let tail = if report.incomplete_block {
+            "present; not dispatched"
+        } else {
+            "none"
+        };
+        let mut output = format!(
+            "wsGator SSE · saved capture only\n  Complete events   {} ({} default, {} named)\n  Comments          {}\n  Retry directives  {} (counted, never executed)\n  Data bytes        {}\n  Incomplete tail   {tail}\n",
+            report.events,
+            report.default_events,
+            report.named_events,
+            report.comments,
+            report.valid_retry_directives,
+            report.data_bytes
+        );
+        if checked && !failed {
+            output.push_str("PASS: capture meets the requested checks.\n");
+        }
+        for detail in failures {
+            output.push_str(&format!("FAIL: {detail}\n"));
+        }
+        output
+    };
+    let code = print_offline(Ok(output), "sse");
+    if code == ExitCode::SUCCESS && failed {
+        ExitCode::FAILURE
+    } else {
+        code
+    }
 }

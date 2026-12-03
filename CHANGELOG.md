@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Inspect saved Server-Sent Events captures offline with `wsgator sse`.
+  Reports contain aggregates only, with complete events and unfinished
+  blocks distinguished. No SSE client, network replay or reconnect logic.
+
 ## 0.10.0
 
 - Apply one absolute threshold policy to reports in a local archive. Find

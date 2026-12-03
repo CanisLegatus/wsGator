@@ -78,35 +78,36 @@ fn nonnegative(input: &str) -> Result<f64, String> {
     }
 }
 
-pub(crate) fn read_json(path: &Path) -> Result<Vec<u8>, String> {
+pub(crate) fn read_local_input(path: &Path) -> Result<Vec<u8>, String> {
     const LIMIT: u64 = 2 * 1024 * 1024;
     if !path
         .metadata()
-        .map_err(|e| format!("cannot open JSON input: {e}"))?
+        .map_err(|e| format!("cannot open local input: {e}"))?
         .is_file()
     {
-        return Err("JSON input must be a regular file".into());
+        return Err("local input must be a regular file".into());
     }
-    let file = File::open(path).map_err(|e| format!("cannot open JSON input: {e}"))?;
+    let file = File::open(path).map_err(|e| format!("cannot open local input: {e}"))?;
     let mut bytes = Vec::new();
     file.take(LIMIT + 1)
         .read_to_end(&mut bytes)
-        .map_err(|e| format!("cannot read JSON input: {e}"))?;
+        .map_err(|e| format!("cannot read local input: {e}"))?;
     if bytes.len() as u64 > LIMIT {
-        return Err("JSON input exceeds 2 MiB".into());
+        return Err("local input exceeds 2 MiB".into());
     }
     Ok(bytes)
 }
 
 impl Report {
     fn read(path: &Path) -> Result<Self, String> {
-        let value: serde_json::Value = serde_json::from_slice(&read_json(path)?).map_err(|e| {
-            format!(
-                "invalid report JSON at line {}, column {}",
-                e.line(),
-                e.column()
-            )
-        })?;
+        let value: serde_json::Value =
+            serde_json::from_slice(&read_local_input(path)?).map_err(|e| {
+                format!(
+                    "invalid report JSON at line {}, column {}",
+                    e.line(),
+                    e.column()
+                )
+            })?;
         if value.get("schema_version").and_then(|v| v.as_u64()) != Some(1) {
             return Err("expected report schema_version 1".into());
         }
@@ -148,7 +149,7 @@ impl Report {
 
 impl Policy {
     fn read(path: &Path) -> Result<Self, String> {
-        serde_json::from_slice::<Self>(&read_json(path)?).map_err(|e| {
+        serde_json::from_slice::<Self>(&read_local_input(path)?).map_err(|e| {
             format!(
                 "invalid threshold policy at line {}, column {}",
                 e.line(),
