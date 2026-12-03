@@ -7,9 +7,18 @@ A WebSocket load-testing control deck, written in Rust. Configure a mission, wat
 [![CI](https://github.com/CanisLegatus/wsGator/actions/workflows/ci.yml/badge.svg)](https://github.com/CanisLegatus/wsGator/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-green)](LICENSE)
 
+## Authorized use
+
+Only test services you own or have explicit permission to test. Being able to
+reach a public endpoint is not authorization. Do not use wsGator for attacks
+or disruption. The local lab and report tools are safe ways to exercise the
+workflow without touching a remote service. For production verification,
+agree scope and limits with the operator; separate reachability checks from
+load testing.
+
 ## Scope
 
-Version 0.4 provides a persistent Ratatui + Crossterm interface and a single-machine load engine with flat, linear ramp, and stepped profiles. Each profile works with three client behaviors:
+The workspace includes a persistent Ratatui + Crossterm interface, a single-machine load engine, an offline report workbench, and a fixed loopback lab. The load engine supports flat, linear ramp and increasing stepped profiles. Each profile works with three client behaviors:
 
 | Command | Behavior | Controls |
 | --- | --- | --- |
@@ -35,6 +44,27 @@ Alternatively, run from the repository:
 ```sh
 cargo run --release -- silent --url ws://127.0.0.1:9001 -c 100 -d 30s
 ```
+
+## Check an application contract locally
+
+```sh
+wsgator lab
+wsgator lab --json
+```
+
+![Captured output of the fixed loopback lab](docs/assets/contract-lab.svg)
+
+The lab starts its own server on a temporary loopback port and opens exactly
+one connection. It checks a fixed subscription, confirmation and expected
+event, then closes the session; the entire lab has a five-second deadline.
+A failure prints a diagnostic and exits nonzero. No destination, concurrency
+or arbitrary payload options exist for `lab`.
+
+The result distinguishes Ping/Pong RTT, subscription acknowledgement latency
+and time to the expected application event. Those are single-run fixture
+observations, not a benchmark, and the lab JSON is separate from load report
+schema v1. See the [coverage matrix](docs/test-coverage-matrix.md) for what the
+modes and profiles do and do not verify.
 
 ## Interactive control deck
 
@@ -213,6 +243,18 @@ checks, the two reports must use matching Ping/Pong schedules, requested
 connection counts, durations, intervals and timeouts. The baseline p95 must
 be positive. Choose a baseline with enough samples to be meaningful. The
 command intentionally does not print the report's target.
+
+### Find runs in a local report directory
+
+```sh
+wsgator catalog ./reports
+wsgator catalog ./reports --problems
+```
+
+The catalog lists status, connection coverage, recorded errors and heartbeat
+p95. It checks up to 100 JSON candidates in filename order without recursing,
+following links or writing to the archive. Files over 1 MiB and invalid or
+unsupported reports are skipped. The limit applies before filtering.
 
 ### Inspect saved runs in the terminal
 

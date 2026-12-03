@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="968" height="191" viewBox="0 0 968 191" role="img" aria-labelledby="title">
+<title id="title">wsGator loopback lab showing heartbeat, subscription and expected event timings</title>
+<rect width="968" height="191" rx="14" fill="#080d16"/>
+<path fill="#202c39" d="M14 0h940a14 14 0 0 1 14 14v20H0V14A14 14 0 0 1 14 0Z"/>
+<circle cx="20" cy="17" r="4" fill="#ff646f"/><circle cx="40" cy="17" r="4" fill="#facb6a"/><circle cx="60" cy="17" r="4" fill="#6ade93"/>
+<text x="84" y="21" fill="#d6e0e8" font-family="monospace" font-size="12">wsGator · captured local lab · timings are illustrative</text>
+<text x="26" y="64" fill="#70e1e9" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">wsGator lab · built-in loopback only</text>
+<text x="26" y="87" fill="#a0eb69" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">PASS: handshake, heartbeat, subscription, expected event and graceful close</text>
+<text x="26" y="110" fill="#d5e5f0" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Ping/Pong RTT: 0.980 ms</text>
+<text x="26" y="133" fill="#d5e5f0" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Subscription acknowledgment: 0.150 ms</text>
+<text x="26" y="156" fill="#d5e5f0" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Expected application event: 40.980 ms</text>
+</svg>

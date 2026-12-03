@@ -4,6 +4,9 @@
 reviewable result. A developer should be able to run the local demo, compare
 two reports and explain a regression without reading raw JSON.
 
+See the [coverage matrix](docs/test-coverage-matrix.md) for existing client
+behaviors, workload shapes, assertions, and the next gaps worth closing.
+
 ## 0.5: make reports useful outside the terminal
 
 - Policy as code: versionable thresholds for errors, connections and heartbeat
@@ -25,8 +28,9 @@ two reports and explain a regression without reading raw JSON.
 
 ## 0.7: verify application behavior in a controlled environment
 
-- Start with a packaged, loopback-only reference fixture for a small sequence:
-  authenticate with dummy data, subscribe, and receive an expected reply.
+- Implemented for the prerelease: a packaged, loopback-only reference fixture
+  for heartbeat, subscription acknowledgement and the expected event. A
+  separate dummy-authentication fixture is a follow-up.
 - Distinguish application response time from WebSocket heartbeat latency.
   Track sample counts, mismatches and timeouts in separate report fields.
 - Include a complete deterministic sample project, strict per-check time

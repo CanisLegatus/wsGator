@@ -1,4 +1,6 @@
+mod archive;
 mod check;
+mod contract_demo;
 mod digest;
 mod metrics_export;
 mod offline_view;
@@ -59,6 +61,30 @@ struct Inspect {
     files: ReportPair,
 }
 
+#[derive(Parser)]
+#[command(
+    name = "wsgator lab",
+    about = "Run a fixed WebSocket lab on a built-in local fixture"
+)]
+struct Lab {
+    /// Write one JSON result to stdout
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Parser)]
+#[command(
+    name = "wsgator catalog",
+    about = "List saved reports in one local directory"
+)]
+struct Catalog {
+    /// Local directory of reports (not recursive)
+    directory: PathBuf,
+    /// Include only failed, interrupted or incomplete runs
+    #[arg(long)]
+    problems: bool,
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     if std::env::args_os().len() == 1 {
@@ -103,11 +129,27 @@ async fn main() -> ExitCode {
             }
         };
     }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("lab")) {
+        let options = Lab::parse_from(
+            std::iter::once(std::ffi::OsString::from("wsgator lab"))
+                .chain(std::env::args_os().skip(2)),
+        );
+        return run_lab(options).await;
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("catalog")) {
+        let options = Catalog::parse_from(
+            std::iter::once(std::ffi::OsString::from("wsgator catalog"))
+                .chain(std::env::args_os().skip(2)),
+        );
+        return catalog(options);
+    }
     let matches = Config::command()
         .subcommand(Command::new("check").about("Check thresholds in a saved JSON report"))
         .subcommand(Command::new("metrics").about("Export a saved JSON report for Prometheus"))
         .subcommand(Command::new("digest").about("Summarize a saved JSON report in Markdown"))
         .subcommand(Command::new("inspect").about("Open saved reports in the terminal inspector"))
+        .subcommand(Command::new("lab").about("Run a fixed demo on a built-in local fixture"))
+        .subcommand(Command::new("catalog").about("List saved reports in a local directory"))
         .subcommand(
             Command::new("tui")
                 .about("Open the persistent interactive control deck")
@@ -122,7 +164,9 @@ async fn main() -> ExitCode {
     if let Some(("tui", args)) = matches.subcommand() {
         return interactive(args.get_flag("no-profile"), Some(&matches)).await;
     }
-    if let Some(name @ ("check" | "metrics" | "digest" | "inspect")) = matches.subcommand_name() {
+    if let Some(name @ ("check" | "metrics" | "digest" | "inspect" | "lab" | "catalog")) =
+        matches.subcommand_name()
+    {
         Config::command()
             .error(
                 clap::error::ErrorKind::InvalidSubcommand,
@@ -210,4 +254,77 @@ fn print_offline(output: Result<String, String>, command: &str) -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+async fn run_lab(options: Lab) -> ExitCode {
+    let report = match contract_demo::run_contract_demo().await {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("wsGator lab: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let ms = |value: std::time::Duration| value.as_secs_f64() * 1000.0;
+    let ping = ms(report.ping_rtt);
+    let subscribe = ms(report.subscription_latency);
+    let event = ms(report.event_latency);
+    let message = if options.json {
+        let result = serde_json::json!({
+            "lab_schema_version": 1,
+            "result": "pass",
+            "scope": "built-in-loopback-only",
+            "ping_rtt_ms": ping,
+            "subscription_ack_ms": subscribe,
+            "expected_event_ms": event,
+        });
+        format!("{result}\n")
+    } else {
+        format!(
+            "wsGator lab · built-in loopback only\nPASS: handshake, heartbeat, subscription, expected event and graceful close\n  Ping/Pong RTT: {ping:.3} ms\n  Subscription acknowledgment: {subscribe:.3} ms\n  Expected application event: {event:.3} ms\n"
+        )
+    };
+    print_offline(Ok(message), "lab")
+}
+
+fn catalog(options: Catalog) -> ExitCode {
+    use std::fmt::Write as _;
+    let report = archive::list_archive(
+        &options.directory,
+        archive::MAX_ARCHIVE_FILES,
+        options.problems,
+    )
+    .map(|entries| {
+        if entries.is_empty() {
+            return String::from("No matching wsGator reports.\n");
+        }
+        let mut out = String::new();
+        writeln!(
+            out,
+            "{:<12}  {:>11}  {:>7}  {:>12}  REPORT",
+            "STATUS", "CONNECTED", "ERRORS", "PING P95"
+        )
+        .unwrap();
+        for entry in entries {
+            use archive::ArchiveStatus::*;
+            let status = match entry.status {
+                Completed => "OK",
+                Incomplete => "INCOMPLETE",
+                Failed => "FAILED",
+                Interrupted => "INTERRUPTED",
+            };
+            let connected = format!("{}/{}", entry.connected, entry.requested_connections);
+            let latency = entry
+                .heartbeat_p95_ms
+                .map_or_else(|| "-".into(), |n| format!("{n:.3} ms"));
+            writeln!(
+                out,
+                "{status:<12}  {connected:>11}  {:>7}  {latency:>12}  {}",
+                entry.error_count, entry.file_name
+            )
+            .unwrap();
+        }
+        out
+    })
+    .map_err(|error| error.to_string());
+    print_offline(report, "catalog")
 }

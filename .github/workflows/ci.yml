@@ -41,8 +41,8 @@ jobs:
           toolchain: '1.88.0'
       - run: cargo test --workspace --locked
   publish-prerelease:
-    name: Publish v0.6.0-rc.1 prerelease
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.6.0-rc.1' && github.repository == 'CanisLegatus/wsGator'
+    name: Publish v0.7.0-rc.1 prerelease
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.7.0-rc.1' && github.repository == 'CanisLegatus/wsGator'
     needs: [test, msrv]
     permissions:
       contents: write
@@ -56,8 +56,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.6.0-rc.1
-          grep -Fx 'version = "0.6.0-rc.1"' wsgator/Cargo.toml
+          tag=v0.7.0-rc.1
+          grep -Fx 'version = "0.7.0-rc.1"' wsgator/Cargo.toml
           existing="$(git ls-remote origin "refs/tags/$tag")"
           if [[ -n "$existing" ]]; then
             echo "Tag already exists; refusing to replace it."
