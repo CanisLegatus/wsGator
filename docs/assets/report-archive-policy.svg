@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="752" height="300" viewBox="0 0 752 300" role="img" aria-labelledby="title">
+<title id="title">wsGator archive of two saved sample reports</title>
+<rect width="752" height="300" rx="14" fill="#11171e"/>
+<path fill="#202c39" d="M14 0h724a14 14 0 0 1 14 14v20H0V14A14 14 0 0 1 14 0Z"/>
+<circle cx="20" cy="17" r="4" fill="#ff646f"/>
+<circle cx="40" cy="17" r="4" fill="#facb6a"/>
+<circle cx="60" cy="17" r="4" fill="#6ade93"/>
+<text x="84" y="21" fill="#d6e0e8" font-family="monospace" font-size="12">wsGator · offline report archive · synthetic sample</text>
+<text x="26" y="56" fill="#49dae6" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="14" font-weight="bold">wsGator / ARCHIVE  Base -                                                   </text>
+<text x="26" y="74" fill="#49dae6" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="14" font-weight="bold">&gt;  #1 reference-report.json</text>
+<text x="26" y="92" fill="#d6e0e8" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="14">   cov 100.0%  OK                                                           </text>
+<text x="26" y="110" fill="#d6e0e8" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="14">err 0  p95 40.00ms                                                          </text>
+<text x="26" y="128" fill="#d6e0e8" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="14">   #2 regression-report.json                                                </text>
+<text x="26" y="146" fill="#ff718f" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="14">   cov 100.0%  GATE FAIL</text>
+<text x="26" y="164" fill="#d6e0e8" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="14">err 0  p95 52.00ms                                                          </text>
+<text x="26" y="272" fill="#d6e0e8" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="14">↑/↓ Move  Enter Open  b Base  Esc/q Exit                                    </text>
+</svg>

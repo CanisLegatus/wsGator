@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+- Apply one absolute threshold policy to reports in a local archive. Find
+  healthy-looking runs that break a gate with `catalog --problems` or
+  `browse --problems`, and see a separate policy verdict.
+- `catalog --json` exposes a versioned offline archive index for scripts. It
+  excludes endpoint data and absolute report paths.
+
 ## 0.9.1
 
 - The local lab can deliberately produce a wrong subscription acknowledgement

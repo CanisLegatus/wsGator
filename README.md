@@ -332,6 +332,7 @@ samples and confirms recovery at 3000 ms. Exit codes: `0` confirmed,
 ```sh
 wsgator catalog ./reports
 wsgator catalog ./reports --problems
+wsgator catalog docs/examples --policy docs/examples/archive-thresholds.json --problems
 ```
 
 The catalog lists status, connection coverage, recorded errors and heartbeat
@@ -339,14 +340,22 @@ p95. It checks up to 100 JSON candidates in filename order without recursing,
 following links or writing to the archive. Files over 1 MiB and invalid or
 unsupported reports are skipped. The limit applies before filtering.
 
+A policy applies the same absolute thresholds to each report. A run can
+complete normally and still fail its gate. `--problems` includes both run
+failures and policy failures. The catalog exits successfully when it can
+read the index; use `check` for a CI failure exit code. `--json` emits the
+versioned index, including a decimal string for the exact aggregate error
+count. For relative thresholds, compare two individual reports instead.
+
 ### Browse the archive interactively
 
 ```sh
 wsgator browse docs/examples
 wsgator browse ./reports --problems
+wsgator browse docs/examples --policy docs/examples/archive-thresholds.json
 ```
 
-[![Archive picker with two saved sample reports](docs/assets/report-archive.svg)](docs/assets/report-archive.svg)
+[![Archive picker highlighting a completed run over its gate](docs/assets/report-archive-policy.svg)](docs/assets/report-archive-policy.svg)
 
 Use ↑/↓ to select a report, `b` to mark the baseline and Enter to open
 the selection. `q` or Esc returns to the shell. The picker reads the same

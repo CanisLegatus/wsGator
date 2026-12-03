@@ -41,7 +41,7 @@ pub(crate) struct Check {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Policy {
+pub(crate) struct Policy {
     min_connected: Option<u64>,
     max_errors: Option<u64>,
     max_ping_p95_ms: Option<f64>,
@@ -146,6 +146,78 @@ impl Report {
     }
 }
 
+impl Policy {
+    fn read(path: &Path) -> Result<Self, String> {
+        serde_json::from_slice::<Self>(&read_json(path)?).map_err(|e| {
+            format!(
+                "invalid threshold policy at line {}, column {}",
+                e.line(),
+                e.column()
+            )
+        })
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if self.min_connected.is_none()
+            && self.max_errors.is_none()
+            && self.max_ping_p95_ms.is_none()
+            && self.max_ping_p95_increase_pct.is_none()
+        {
+            return Err("specify at least one threshold".into());
+        }
+        if [self.max_ping_p95_ms, self.max_ping_p95_increase_pct]
+            .into_iter()
+            .flatten()
+            .any(|n| !n.is_finite() || n < 0.0)
+        {
+            return Err("thresholds must be finite nonnegative numbers".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn for_archive(path: &Path) -> Result<Self, String> {
+        let policy = Self::read(path)?;
+        policy.validate()?;
+        if policy.max_ping_p95_increase_pct.is_some() {
+            return Err("archive policies use absolute thresholds; compare two individual reports for a baseline gate".into());
+        }
+        Ok(policy)
+    }
+
+    pub(crate) fn absolute_failures(
+        &self,
+        interrupted: bool,
+        connected: u64,
+        errors: u128,
+        ping_p95: Option<f64>,
+    ) -> Vec<String> {
+        let mut failures = Vec::new();
+        if interrupted {
+            failures.push("the run was interrupted".into());
+        }
+        if let Some(min) = self.min_connected
+            && connected < min
+        {
+            failures.push(format!("connected {connected} < minimum {min}"));
+        }
+        if let Some(max) = self.max_errors
+            && errors > u128::from(max)
+        {
+            failures.push(format!("errors {errors} > maximum {max}"));
+        }
+        if let Some(max) = self.max_ping_p95_ms {
+            match ping_p95 {
+                Some(p95) if p95 > max => {
+                    failures.push(format!("Ping p95 {p95:.3} ms > maximum {max:.3} ms"));
+                }
+                None => failures.push("Ping p95 is unavailable (no samples)".into()),
+                _ => {}
+            }
+        }
+        failures
+    }
+}
+
 impl Check {
     pub(crate) fn run(self) -> ExitCode {
         match self.evaluate() {
@@ -168,13 +240,7 @@ impl Check {
 
     fn evaluate(&self) -> Result<Vec<String>, String> {
         let policy = if let Some(path) = &self.policy {
-            serde_json::from_slice::<Policy>(&read_json(path)?).map_err(|e| {
-                format!(
-                    "invalid threshold policy at line {}, column {}",
-                    e.line(),
-                    e.column()
-                )
-            })?
+            Policy::read(path)?
         } else {
             Policy {
                 min_connected: self.min_connected,
@@ -183,54 +249,25 @@ impl Check {
                 max_ping_p95_increase_pct: self.max_ping_p95_increase_pct,
             }
         };
-        if policy.min_connected.is_none()
-            && policy.max_errors.is_none()
-            && policy.max_ping_p95_ms.is_none()
-            && policy.max_ping_p95_increase_pct.is_none()
-        {
-            return Err("specify at least one threshold".into());
-        }
-        if [policy.max_ping_p95_ms, policy.max_ping_p95_increase_pct]
-            .into_iter()
-            .flatten()
-            .any(|n| !n.is_finite() || n < 0.0)
-        {
-            return Err("thresholds must be finite nonnegative numbers".into());
-        }
+        policy.validate()?;
         if self.baseline.is_some() != policy.max_ping_p95_increase_pct.is_some() {
             return Err("a baseline and a maximum p95 increase must be specified together".into());
         }
         let report = Report::read(&self.report)?;
-        let mut failures = Vec::new();
-        if report.interrupted {
-            failures.push("the run was interrupted".into());
-        }
-        if let Some(min) = policy.min_connected
-            && report.connected < min
-        {
-            failures.push(format!("connected {} < minimum {min}", report.connected));
-        }
-        if let Some(max) = policy.max_errors {
-            let count = report
-                .errors
-                .values()
-                .try_fold(0_u64, |sum, &n| sum.checked_add(n))
-                .ok_or("report error counts overflow")?;
-            if count > max {
-                failures.push(format!("errors {count} > maximum {max}"));
-            }
-        }
-
+        let error_count = if policy.max_errors.is_some() {
+            u128::from(
+                report
+                    .errors
+                    .values()
+                    .try_fold(0_u64, |sum, &n| sum.checked_add(n))
+                    .ok_or("report error counts overflow")?,
+            )
+        } else {
+            0
+        };
         let ping = report.ping_p95();
-        if let Some(max) = policy.max_ping_p95_ms {
-            match ping {
-                Some(p95) if p95 > max => {
-                    failures.push(format!("Ping p95 {p95:.3} ms > maximum {max:.3} ms"))
-                }
-                None => failures.push("Ping p95 is unavailable (no samples)".into()),
-                _ => {}
-            }
-        }
+        let mut failures =
+            policy.absolute_failures(report.interrupted, report.connected, error_count, ping);
         if let (Some(baseline), Some(max)) = (&self.baseline, policy.max_ping_p95_increase_pct) {
             let baseline = Report::read(baseline).map_err(|e| format!("baseline: {e}"))?;
             if baseline.interrupted

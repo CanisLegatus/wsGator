@@ -13,11 +13,11 @@ use clap::{Arg, ArgAction, CommandFactory, FromArgMatches};
 use clap::{Command, Parser};
 use std::{
     io::{self, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
 };
 #[cfg(not(feature = "diagnostic-container"))]
-use {std::path::Path, tokio_util::sync::CancellationToken, wsgator::config::Config};
+use {tokio_util::sync::CancellationToken, wsgator::config::Config};
 
 #[derive(Parser)]
 #[command(
@@ -116,6 +116,12 @@ struct Catalog {
     /// Include only failed, interrupted or incomplete runs
     #[arg(long)]
     problems: bool,
+    /// Write one JSON index to stdout instead of a terminal table
+    #[arg(long)]
+    json: bool,
+    /// Evaluate each entry against one local policy with absolute thresholds
+    #[arg(long)]
+    policy: Option<PathBuf>,
 }
 
 #[derive(Parser)]
@@ -156,6 +162,9 @@ struct Browse {
     /// Include only failed, interrupted or incomplete runs
     #[arg(long)]
     problems: bool,
+    /// Evaluate each entry against one local policy with absolute thresholds
+    #[arg(long)]
+    policy: Option<PathBuf>,
 }
 
 fn direct_args<T: Parser>(name: &str) -> T {
@@ -405,38 +414,77 @@ async fn run_lab(options: Lab) -> ExitCode {
 
 fn catalog(options: Catalog) -> ExitCode {
     use std::fmt::Write as _;
-    let report = archive::list_archive(
+    let report = policy_catalog(
         &options.directory,
-        archive::MAX_ARCHIVE_FILES,
+        options.policy.as_deref(),
         options.problems,
     )
     .map(|entries| {
+        let verdict = |failures: &[String]| if failures.is_empty() { "pass" } else { "fail" };
+        if options.json {
+            let reports: Vec<_> = entries
+                .into_iter()
+                .map(|(entry, failures)| {
+                    serde_json::json!({
+                        "display_name": entry.file_name,
+                        "status": entry.status.label(),
+                        "connected": entry.connected,
+                        "requested_connections": entry.requested_connections,
+                        "recorded_errors": entry.error_count.to_string(),
+                        "heartbeat_p95_ms": entry.heartbeat_p95_ms,
+                        "policy_verdict": failures.as_deref().map(verdict),
+                        "policy_failures": failures,
+                    })
+                })
+                .collect();
+            let index = serde_json::json!({"archive_schema_version": 1, "reports": reports});
+            return format!("{index}\n");
+        }
         if entries.is_empty() {
             return String::from("No matching wsGator reports.\n");
         }
         let mut out = String::new();
-        writeln!(
-            out,
-            "{:<12}  {:>11}  {:>7}  {:>12}  REPORT",
-            "STATUS", "CONNECTED", "ERRORS", "PING P95"
-        )
-        .unwrap();
-        for entry in entries {
+        if options.policy.is_some() {
+            writeln!(
+                out,
+                "{:<12}  {:>11}  {:>7}  {:>12}  {:>4}  REPORT",
+                "STATUS", "CONNECTED", "ERRORS", "PING P95", "GATE"
+            )
+            .unwrap();
+        } else {
+            writeln!(
+                out,
+                "{:<12}  {:>11}  {:>7}  {:>12}  REPORT",
+                "STATUS", "CONNECTED", "ERRORS", "PING P95"
+            )
+            .unwrap();
+        }
+        for (entry, failures) in entries {
             let status = entry.status.label();
             let connected = format!("{}/{}", entry.connected, entry.requested_connections);
             let latency = entry
                 .heartbeat_p95_ms
                 .map_or_else(|| "-".into(), |n| format!("{n:.3} ms"));
-            writeln!(
+            write!(
                 out,
-                "{status:<12}  {connected:>11}  {:>7}  {latency:>12}  {}",
-                entry.error_count, entry.file_name
+                "{status:<12}  {connected:>11}  {:>7}  {latency:>12}",
+                entry.error_count
             )
             .unwrap();
+            if let Some(failures) = &failures {
+                write!(out, "  {:>4}", verdict(failures).to_ascii_uppercase()).unwrap();
+            }
+            writeln!(out, "  {}", entry.file_name).unwrap();
+            if options.problems
+                && let Some(failures) = failures
+            {
+                for failure in failures {
+                    writeln!(out, "    {failure}").unwrap();
+                }
+            }
         }
         out
-    })
-    .map_err(|error| error.to_string());
+    });
     print_offline(report, "catalog")
 }
 
@@ -542,17 +590,24 @@ async fn browse(options: Browse) -> ExitCode {
 }
 
 async fn browse_reports(options: Browse) -> Result<(), String> {
-    let entries = archive::list_archive(
+    let entries = policy_catalog(
         &options.directory,
-        archive::MAX_ARCHIVE_FILES,
+        options.policy.as_deref(),
         options.problems,
-    )
-    .map_err(|error| error.to_string())?;
+    )?;
     let labels: Vec<_> = entries
         .iter()
-        .map(|entry| archive_view::ArchiveEntry {
+        .map(|(entry, failures)| archive_view::ArchiveEntry {
             display_name: &entry.file_name,
-            status: entry.status.label(),
+            status: if entry.status == archive::ArchiveStatus::Completed
+                && failures
+                    .as_ref()
+                    .is_some_and(|failures| !failures.is_empty())
+            {
+                "GATE FAIL"
+            } else {
+                entry.status.label()
+            },
             coverage_pct: Some(
                 100.0 * entry.connected as f64 / f64::from(entry.requested_connections),
             ),
@@ -573,6 +628,39 @@ async fn browse_reports(options: Browse) -> Result<(), String> {
         .baseline
         .filter(|&index| index != selection.current)
         .and_then(|index| entries.get(index))
-        .map(|entry| entry.source_path.as_path());
-    offline_view::run(&report.source_path, baseline).await
+        .map(|(entry, _)| entry.source_path.as_path());
+    offline_view::run(&report.0.source_path, baseline).await
+}
+
+type CatalogEntry = (archive::ArchiveEntry, Option<Vec<String>>);
+
+fn policy_catalog(
+    directory: &Path,
+    policy_path: Option<&Path>,
+    problems: bool,
+) -> Result<Vec<CatalogEntry>, String> {
+    let policy = policy_path.map(check::Policy::for_archive).transpose()?;
+    let entries = archive::list_archive(directory, archive::MAX_ARCHIVE_FILES, false)
+        .map_err(|error| error.to_string())?;
+    Ok(entries
+        .into_iter()
+        .filter_map(|entry| {
+            let failures = policy.as_ref().map(|p| {
+                p.absolute_failures(
+                    entry.status == archive::ArchiveStatus::Interrupted,
+                    entry.connected,
+                    entry.error_count,
+                    entry.heartbeat_p95_ms,
+                )
+            });
+            let failed = failures
+                .as_ref()
+                .is_some_and(|failures| !failures.is_empty());
+            if problems && entry.status == archive::ArchiveStatus::Completed && !failed {
+                None
+            } else {
+                Some((entry, failures))
+            }
+        })
+        .collect())
 }

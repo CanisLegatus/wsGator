@@ -78,7 +78,7 @@ def run_browse():
     decode = codecs.getincrementaldecoder("utf-8")("replace")
     try:
         child = subprocess.Popen(
-            [str(APP), "browse", str(EXAMPLES)], stdin=slave, stdout=slave,
+            [str(APP), "browse", str(EXAMPLES), "--policy", str(EXAMPLES / "archive-thresholds.json")], stdin=slave, stdout=slave,
             stderr=slave, env=dict(os.environ, TERM="xterm-256color"),
             start_new_session=True,
         )
@@ -92,6 +92,7 @@ def run_browse():
                     stream.feed(decode.decode(os.read(master, 65536)))
 
         expect("ARCHIVE")
+        expect("GATE FAIL")
         os.write(master, b"b")
         expect("Base #1")
         os.write(master, b"\x1b[B\r")

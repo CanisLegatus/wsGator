@@ -151,7 +151,13 @@ impl<'a> ArchiveView<'a> {
                 Paragraph::new(vec![
                     Line::from(format!("{cursor}{mark} #{} {name}", index + 1))
                         .style(if selected { accent } else { Style::default() }),
-                    Line::from(format!("   cov {coverage}  {status}")),
+                    Line::from(format!("   cov {coverage}  {status}")).style(
+                        if !self.no_color && matches!(entry.status, "GATE FAIL" | "FAILED") {
+                            Style::default().fg(Color::Rgb(255, 113, 143))
+                        } else {
+                            Style::default()
+                        },
+                    ),
                     Line::from(format!("err {errors}  p95 {p95}")),
                 ]),
                 Rect::new(
