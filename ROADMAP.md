@@ -109,12 +109,13 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
 
 ## Future roadmap · after v0.17.0
 
-[![Future roadmap: regression CI first; controlled test breadth in parallel](docs/assets/future-roadmap.svg)](docs/future-roadmap.md)
+[![Future roadmap: test functionality first; regression automation follows](docs/assets/future-roadmap.svg)](docs/future-roadmap.md)
 
-**Next priority:** turn the saved-report tools into a repeatable regression gate
-with a reviewed baseline, a reusable CI job and useful failure reports.
-In parallel, improve local scenario coverage and the confidence of its
-measurements. Protocol expansion is a later decision, not a dependency.
+**Next priority: improve the tests themselves.** First build saved, repeatable
+scenarios with a real run on the bundled fixture and a report per phase.
+Then extend profile coverage and verify that the reported measurements are
+trustworthy. Automating analysis of saved results in CI comes after that,
+not instead of it. Protocol expansion is a later decision.
 
 For flat, ramp, step, peak/recovery, soak and nonlinear shapes, see the
 [workload-profile plan](docs/future-roadmap.md#workload-profile-plan).
