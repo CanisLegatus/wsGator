@@ -4,7 +4,7 @@ use std::{path::Path, process::Command};
 #[test]
 fn sse_capture_is_offline_and_omits_raw_contents() {
     let capture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples/sample-event-stream.sse");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-event-stream.sse");
     let output = Command::new(env!("CARGO_BIN_EXE_wsgator"))
         .arg("sse")
         .arg(capture)
@@ -35,7 +35,7 @@ fn sse_capture_is_offline_and_omits_raw_contents() {
 #[test]
 fn sse_optional_checks_gate_event_count_and_truncation() {
     let capture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples/sample-event-stream.sse");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-event-stream.sse");
     let run = |args: &[&str]| {
         let output = Command::new(env!("CARGO_BIN_EXE_wsgator"))
             .arg("sse")

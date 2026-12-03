@@ -91,13 +91,13 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
 - Publish as an installable command-line application, not as a promise of a
   stable Rust library API. Document `cargo install wsgator --locked` as the
   registry install command only after the first successful upload.
-- Make the shipped README stand alone: use working links for screenshots and
+- Shipped: make the crate README stand alone: use working links for screenshots and
   include the license and representative fixtures that packaged tests need.
   Keep generated builds and unrelated repository files out of the crate.
-- Verify the final file list with `cargo package --list`; build the extracted
+- CI preflight: verify the final file list with `cargo package --list`; build the extracted
   package, test it on the declared minimum Rust version, and run the offline
   quick start from a clean local install of that package.
-- Add a release preflight with `cargo publish --dry-run --locked`. Check the
+- Before the first upload, run `cargo publish --dry-run --locked`. Check the
   crate name and registry ownership before the first upload. Keep the upload
   itself a separate, explicit release decision; never put credentials in the
   repository.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+
+- Package the CLI with a standalone README, license and synthetic data needed
+  by its integration tests.
+- Require a Cargo-package preflight that checks the archive and installs the
+  diagnostic CLI in a clean directory without a registry upload.
+
 ## 0.15.0
 
 - Share a sequence of report aggregates as standalone HTML with

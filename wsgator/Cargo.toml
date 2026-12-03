@@ -1,12 +1,13 @@
 [package]
 name = "wsgator"
-version = "0.15.0"
+version = "0.16.0"
 edition = "2024"
 rust-version = "1.88"
 license = { workspace = true }
 description = "A WebSocket load-testing control deck and CLI"
 repository = "https://github.com/CanisLegatus/wsGator"
-readme = "../README.md"
+readme = "README.md"
+include = ["/src/**", "/tests/**", "/README.md", "/LICENSE"]
 
 [features]
 diagnostic-container = []

@@ -3,7 +3,7 @@ use std::{path::Path, process::Command};
 
 #[test]
 fn catalogue_can_be_consumed_as_local_json() {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples");
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let run = |extra: &[&str]| {
         let output = Command::new(env!("CARGO_BIN_EXE_wsgator"))
             .arg("catalog")
@@ -29,7 +29,7 @@ fn catalogue_can_be_consumed_as_local_json() {
 
 #[test]
 fn catalogue_can_find_finished_runs_that_failed_a_policy() {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples");
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let policy = directory.join("archive-thresholds.json");
     let output = Command::new(env!("CARGO_BIN_EXE_wsgator"))
         .arg("catalog")
@@ -57,7 +57,7 @@ fn catalogue_can_find_finished_runs_that_failed_a_policy() {
 
 #[test]
 fn archive_rejects_a_relative_policy_without_a_comparable_pair() {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples");
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let output = Command::new(env!("CARGO_BIN_EXE_wsgator"))
         .arg("catalog")
         .arg(&directory)

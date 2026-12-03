@@ -4,7 +4,7 @@ use std::{path::Path, process::Command};
 #[test]
 fn incomplete_capture_returns_aggregate_failure_without_payload() {
     let capture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples/sample-grpc-envelopes.bin");
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample-grpc-envelopes.bin");
     let output = Command::new(env!("CARGO_BIN_EXE_wsgator"))
         .arg("grpc")
         .arg(capture)

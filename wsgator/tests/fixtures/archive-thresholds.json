@@ -1,0 +1,5 @@
+{
+  "min_connected": 1,
+  "max_errors": 0,
+  "max_ping_p95_ms": 45
+}

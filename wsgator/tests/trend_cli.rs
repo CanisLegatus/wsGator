@@ -2,7 +2,7 @@ use serde_json::Value;
 use std::{path::Path, process::Command};
 
 fn run(ordered: &[&str], gate: Option<&str>) -> (Option<i32>, Value) {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples");
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_wsgator"));
     cmd.arg("trend").arg("--json");
     if let Some(gate) = gate {
@@ -47,8 +47,7 @@ fn descriptive_trends_do_not_claim_a_gate_pass() {
 
 #[test]
 fn gate_fails_closed_when_recorded_settings_differ() {
-    let source =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples/reference-report.json");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/reference-report.json");
     let mut altered: Value = serde_json::from_slice(&std::fs::read(&source).unwrap()).unwrap();
     altered["configured_duration_seconds"] = 11.into();
     let path = std::env::temp_dir().join(format!(
@@ -82,7 +81,7 @@ fn gate_fails_closed_when_recorded_settings_differ() {
 
 #[test]
 fn html_export_is_standalone_and_only_contains_aggregate_data() {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples");
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let source = directory.join("reference-report.json");
     let regression = directory.join("regression-report.json");
     let run = |extra: &[&str]| {

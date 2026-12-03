@@ -123,6 +123,20 @@ without displaying the event names, IDs or data.
 
 ![Captured output showing an unfinished final SSE event block](docs/assets/sse-capture.svg)
 
+### Verify the Cargo package locally
+
+```sh
+cargo fetch --locked
+python3 scripts/crate_preflight.py
+```
+
+The preflight checks the archive's contents, tests the unpacked package,
+installs the diagnostic CLI into a temporary directory and exercises offline
+commands using its packaged fixtures. It needs a clean checkout, Python 3.11+
+and Rust 1.88 or newer. It does not upload or log in to a registry.
+See the [package README](wsgator/README.md) for the source-install quick start.
+Continue to use GitHub Releases for current downloads.
+
 ### Windows terminal support
 
 Run the Windows binary in a terminal, for example in a PowerShell tab in
