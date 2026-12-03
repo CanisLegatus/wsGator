@@ -127,6 +127,10 @@ def launch(api, console, argv, info):
                                              c.sizeof(console), None, None))
         startup = StartupInfoEx()
         startup.startup.cb = c.sizeof(startup)
+        # Explicit NULL standard handles prevent a redirected CI parent from
+        # donating its pipes instead of the pseudoconsole's console handles.
+        # https://github.com/microsoft/terminal/issues/11276
+        startup.startup.flags = 0x00000100  # STARTF_USESTDHANDLES
         startup.attributes = c.addressof(storage)
         command = c.create_unicode_buffer(subprocess.list2cmdline(argv))
         # EXTENDED_STARTUPINFO_PRESENT, no inherited handles, no shell.
