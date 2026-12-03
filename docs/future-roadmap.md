@@ -135,32 +135,37 @@ result does and does not prove before expanding coverage.
 
 #### Scenario builder and saved scenarios
 
-**Proposed deliverable:** an offline editor for composing and sharing a
-timeline of test phases. A scenario is reusable data, not a saved copy of
-the application's last-used settings. It can describe a shape, a hold, an
-end-of-session marker, a quiet gap, or a change in the expected client
-behavior. The preview shows these as planned phases, not observed results.
+**Proposed deliverable:** a repeatable test, not just a drawing. Build a
+sequence of phases, save it, reopen it later, run it in one action against the
+bundled local fixture, and get one report broken down by phase. Editing and
+previewing never execute the test.
 
-1. **Create and edit.** Start from a blank scenario or a synthetic sample.
-   Insert, reorder, duplicate and remove phases. Give each phase a label,
-   duration and measurement intent. Preview the sequence as a timeline with
-   clear boundaries; show validation errors on the affected phase.
-2. **Save and load.** Store a named scenario in a human-readable, versioned
-   JSON file. Support save, save as, import and export of individual files.
-   Load in a preview before replacing the current draft; require an explicit
-   choice before overwriting it. Refuse malformed files or unsupported schema
-   versions without changing the draft. Preserve stable phase order and
-   settings through a save/load cycle.
-3. **Review and verify.** Compare planned phases with synthetic or already
-   collected measurements offline. Keep gaps, incomplete evidence and
-   recovery separate. The format contains no network destinations,
-   credentials, executable scripts or automatic triggers. The editor and its
-   import path do not start traffic or feed the native load runner.
+1. **Compose the test.** Insert, reorder, duplicate and remove phases. Each
+   phase has a label, a duration and compatible options from the fixture's
+   allowed behaviors. Support a rise with a chosen curve, a hold, a deliberate
+   close, a quiet wait, and a second rise with a different curve. Preview the
+   sequence and show the reason on any invalid phase.
+2. **Save and reload.** Store a named scenario in versioned, human-readable
+   JSON. Support Save, Save As, Open, Import and Export. Preserve phase order
+   and settings. Validate on open before replacing the draft, and never
+   silently overwrite an existing scenario or start a run on import.
+3. **Run explicitly on the built-in stand.** Run the whole sequence with one
+   action against the bundled loopback fixture. Use fixed, non-overridable
+   resource and duration limits and a Stop action. Saved files do not contain
+   endpoints, credentials, scripts or automatic triggers; the runner cannot
+   target a remote service or hand the scenario to the native load runner.
+4. **Report what actually happened.** Produce one report with planned versus
+   observed phase boundaries, counts, relevant latency, and an explicit
+   outcome per phase. Distinguish deliberate close, quiet wait, start of the
+   next phase, and cancellation. Missing observations are not a pass. Show
+   the saved scenario version and fixture version alongside the result.
 
-**Done when:** create a sample with a rise, a hold, a session-end marker, a
-quiet gap and a second rise; save it, reopen it from a clean session and see
-the same phases and graph. An invalid import leaves the current draft
-unchanged. Export and preview work without network access.
+**Done when:** save a demo with rise → hold → close → wait → a different rise;
+reopen it in a clean session; run it once on the bundled fixture; verify that
+the report contains all phases in order and distinguishes planned from
+observed results. Also verify that a bad import preserves the existing draft,
+Stop produces an interrupted result, and a plan outside the fixture limits
+cannot run.
 
 ### B2 · Know what the measurement can and cannot prove · P1
 
