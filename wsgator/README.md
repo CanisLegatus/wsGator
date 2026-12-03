@@ -15,6 +15,7 @@ From the unpacked source package, with Rust 1.88 or newer:
 cargo install --path . --locked --features diagnostic-container
 wsgator --version
 wsgator trend tests/fixtures/reference-report.json tests/fixtures/regression-report.json
+wsgator trend --junit --max-ping-p95-increase-pct 30 tests/fixtures/reference-report.json tests/fixtures/regression-report.json > trend.xml
 wsgator grpc tests/fixtures/sample-grpc-envelopes.bin
 ```
 

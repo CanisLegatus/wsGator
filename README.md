@@ -174,7 +174,33 @@ Open the result in a browser or print it. The single file contains its styles an
 a table of aggregate run statistics, with no application URLs, input paths,
 error names or message bodies. It does not load external resources or run
 scripts. Download the [generated example](docs/examples/trend/comparison.html) and open it locally.
-Use the existing text or JSON output, not `--html`, to apply a release gate.
+Use text, JSON or JUnit output to apply a release gate.
+
+### Export a trend gate as JUnit XML
+
+```sh
+wsgator trend --junit --max-ping-p95-increase-pct 30 \
+  docs/examples/reference-report.json docs/examples/regression-report.json > trend.xml
+```
+
+The example passes because the p95 increase equals the threshold. Lower the
+threshold to `25` to produce a failing check and exit status 1. Invalid input
+exits with status 2 before producing XML. Without a threshold the checks are
+marked skipped. `--junit` cannot be combined with `--json` or `--html`.
+
+For GitLab CI, with `wsgator` already on `PATH`, upload the report on both pass
+and failure while preserving the command's exit status. See the
+[failing sample XML](docs/examples/trend/gate-failure.xml).
+
+```yaml
+trend-gate:
+  script:
+    - wsgator trend --junit --max-ping-p95-increase-pct 30 docs/examples/reference-report.json docs/examples/regression-report.json > trend.xml
+  artifacts:
+    when: always
+    reports:
+      junit: trend.xml
+```
 
 ### Check a saved gRPC envelope stream
 

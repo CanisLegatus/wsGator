@@ -10,6 +10,7 @@ import sys
 import tarfile
 import tempfile
 import tomllib
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,6 +30,7 @@ src/digest.rs
 src/engine.rs
 src/grpc_capture.rs
 src/html_report.rs
+src/junit_report.rs
 src/lib.rs
 src/load.rs
 src/main.rs
@@ -144,6 +146,14 @@ def smoke(binary, fixture_root, directory, version):
             "trend did not produce the expected standalone HTML")
     require(not any(marker in html for marker in (baseline, regression, "127.0.0.1", "<script", "<link")),
             "trend HTML exposed fixture details or active resources")
+
+    junit = run(binary, "trend", "--junit", "--max-ping-p95-increase-pct", "25",
+                baseline, regression, cwd=directory, expected=1).stdout
+    suite = ET.fromstring(junit).find("testsuite")
+    require(suite is not None and suite.get("failures") == "1"
+            and suite.findtext("./testcase[@name='p95-threshold']/failure")
+            == "run 2: p95 increase exceeds 25%",
+            "installed trend CLI did not report the expected JUnit failure")
 
     # The public capture has two complete envelopes and a truncated third payload.
     output = run(binary, "grpc", capture, "--json", "--expect-messages", "2",

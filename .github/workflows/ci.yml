@@ -45,17 +45,17 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_qa_*.py'
           bash scripts/demo-report-workflow.sh
       - uses: actions/setup-python@v5
-        if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.16.0'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.17.0'
         with:
           python-version: '3.12'
       - name: Build and verify the diagnostic download
-        if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.16.0'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.17.0'
         shell: bash
         run: |
           cargo build --release --locked -p wsgator --features diagnostic-container
-          python scripts/package_diagnostics.py --version 0.16.0 --out release-assets
+          python scripts/package_diagnostics.py --version 0.17.0 --out release-assets
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.16.0'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.17.0'
         with:
           name: diagnostics-${{ matrix.os }}
           path: release-assets/*
@@ -103,7 +103,7 @@ jobs:
       - run: python3 scripts/crate_preflight.py
 
   security:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.16.0'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.17.0'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -113,8 +113,8 @@ jobs:
       - run: cargo install cargo-audit --version 0.22.2 --locked --no-default-features
       - run: cargo audit --file Cargo.lock
   publish-release:
-    name: Publish v0.16.0
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.16.0' && github.repository == 'CanisLegatus/wsGator'
+    name: Publish v0.17.0
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.17.0' && github.repository == 'CanisLegatus/wsGator'
     needs: [test, msrv, container, security, crate-preflight]
     permissions:
       contents: write
@@ -133,8 +133,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.16.0
-          grep -Fx 'version = "0.16.0"' wsgator/Cargo.toml
+          tag=v0.17.0
+          grep -Fx 'version = "0.17.0"' wsgator/Cargo.toml
           existing="$(git ls-remote origin "refs/tags/$tag")"
           if [[ -n "$existing" ]]; then
             echo "Tag already exists; refusing to replace it."

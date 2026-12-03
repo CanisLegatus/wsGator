@@ -5,6 +5,7 @@ mod contract_demo;
 mod digest;
 mod grpc_capture;
 mod html_report;
+mod junit_report;
 mod metrics_export;
 mod offline_view;
 mod probe;
@@ -223,8 +224,11 @@ struct Trend {
     #[arg(long)]
     json: bool,
     /// Write a standalone HTML summary (use a redirect to save it)
-    #[arg(long, conflicts_with_all = ["json", "max_ping_p95_increase_pct"])]
+    #[arg(long, conflicts_with_all = ["json", "junit", "max_ping_p95_increase_pct"])]
     html: bool,
+    /// Write a JUnit XML report of the trend gate
+    #[arg(long, conflicts_with = "json")]
+    junit: bool,
     /// Fail if a comparable run exceeds this percentage increase from the baseline
     #[arg(long, value_parser = check::nonnegative)]
     max_ping_p95_increase_pct: Option<f64>,
@@ -759,17 +763,17 @@ fn trend_summary(options: Trend) -> ExitCode {
         .and_then(|threshold| report.first_regression(threshold).map(|run| run.index));
     let mut failures = Vec::new();
     if let Some(threshold) = options.max_ping_p95_increase_pct {
-        use trend::RunStatus;
+        use {junit_report::GateFailure, trend::RunStatus};
         for row in &report.runs {
             if row.status != RunStatus::Complete {
-                failures.push(format!("run {} did not complete cleanly", row.index));
+                failures.push(GateFailure::UncleanRun(row.index));
             }
             if row.ping_p95_change_pct.is_none() {
-                failures.push(format!("run {} cannot be compared to baseline", row.index));
+                failures.push(GateFailure::IncomparableRun(row.index));
             }
         }
         if let Some(index) = first_regression {
-            failures.push(format!("run {index}: p95 increase exceeds {threshold}%"));
+            failures.push(GateFailure::Regression { index, threshold });
         }
     }
     let failed = !failures.is_empty();
@@ -780,14 +784,16 @@ fn trend_summary(options: Trend) -> ExitCode {
     } else {
         "pass"
     };
-    let output = if options.json {
+    let output = if options.junit {
+        junit_report::render(options.max_ping_p95_increase_pct.is_some(), &failures)
+    } else if options.json {
         let value = serde_json::json!({
             "trend_schema_version": 1,
             "summary": report,
             "worst_comparable_run": worst_run,
             "first_regression": first_regression,
             "verdict": verdict,
-            "failures": failures,
+            "failures": failures.iter().map(ToString::to_string).collect::<Vec<_>>(),
         });
         format!("{value}\n")
     } else {

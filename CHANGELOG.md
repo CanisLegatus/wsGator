@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+- Export existing offline trend gates as JUnit XML with `wsgator trend --junit`.
+- Report run health, baseline comparability, and p95 latency in CI with no
+  copied input strings. Keep the text and JSON verdicts unchanged.
+
 ## 0.16.0
 
 - Package the CLI with a standalone README, license and synthetic data needed

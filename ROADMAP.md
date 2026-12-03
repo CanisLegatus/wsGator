@@ -102,6 +102,11 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
   itself a separate, explicit release decision; never put credentials in the
   repository.
 
+## 0.17: make offline trend gates visible in CI
+
+- Ship JUnit XML with the same checks and exit codes as text and JSON.
+- Document pass and fail examples and upload the report even on gate failure.
+
 ## Definition of done
 
 Every release has a version, GitHub release notes, a working install/demo,
