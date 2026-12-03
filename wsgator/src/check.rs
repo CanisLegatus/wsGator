@@ -69,7 +69,7 @@ struct Latency {
     p95_ms: f64,
 }
 
-fn nonnegative(input: &str) -> Result<f64, String> {
+pub(crate) fn nonnegative(input: &str) -> Result<f64, String> {
     let n: f64 = input.parse().map_err(|_| "expected a number")?;
     if n.is_finite() && n >= 0.0 {
         Ok(n)

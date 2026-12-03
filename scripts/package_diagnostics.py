@@ -43,7 +43,7 @@ def main():
         z.writestr(
             "README.txt",
             f"wsGator diagnostics {args.version}\n"
-            "This build includes check, metrics, digest, inspect, browse, catalog, recovery, lab, probe, sse and grpc.\n"
+            "This build includes check, metrics, digest, inspect, browse, catalog, recovery, lab, probe, sse, grpc and trend.\n"
             "It does not include load generation. Only probe your own service or one whose operator authorized the check.\n"
             "Start with wsgator --help or the local demo: wsgator lab\n"
             "Source and documentation: https://github.com/CanisLegatus/wsGator\n",

@@ -53,6 +53,13 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
 - Choose baseline and current directly in the terminal archive; no repeated
   path typing and no network traffic from the archive or inspector.
 
+## 0.13: compare a series of saved runs
+
+- Summarize a sequence against its first run. Report the worst
+  p95 and find the first regression even if the final run recovered.
+- Keep missing measurements and incomparable settings visible; a requested
+  gate must not silently pass when it cannot compare the full sequence.
+
 ## Beyond WebSocket
 
 - SSE now has an offline capture reader with aggregate-only output. Live

@@ -9,6 +9,7 @@ mod offline_view;
 mod probe;
 mod recovery;
 mod sse_capture;
+mod trend;
 
 #[cfg(not(feature = "diagnostic-container"))]
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches};
@@ -208,6 +209,23 @@ struct GrpcCapture {
     expect_messages: Option<u64>,
 }
 
+#[derive(Parser)]
+#[command(
+    name = "wsgator trend",
+    about = "Compare a sequence of saved reports without networking"
+)]
+struct Trend {
+    /// Saved reports in the order to compare, baseline first (2 to 32)
+    #[arg(required = true, num_args = 2..=32)]
+    reports: Vec<PathBuf>,
+    /// Write one aggregate JSON document
+    #[arg(long)]
+    json: bool,
+    /// Fail if a comparable run exceeds this percentage increase from the baseline
+    #[arg(long, value_parser = check::nonnegative)]
+    max_ping_p95_increase_pct: Option<f64>,
+}
+
 fn direct_args<T: Parser>(name: &str) -> T {
     T::parse_from(
         std::iter::once(std::ffi::OsString::from(format!("wsgator {name}")))
@@ -227,6 +245,7 @@ fn with_diagnostic_commands(root: Command) -> Command {
         .subcommand(Command::new("browse").about("Choose saved reports in the terminal"))
         .subcommand(Command::new("sse").about("Summarize a saved SSE capture"))
         .subcommand(Command::new("grpc").about("Check saved gRPC envelope framing"))
+        .subcommand(Command::new("trend").about("Compare a sequence of saved reports"))
         .subcommand(
             Command::new("recovery").about("Check sustained recovery in saved measurement windows"),
         )
@@ -262,6 +281,7 @@ async fn main() -> ExitCode {
         Some("browse") => return browse(direct_args("browse")).await,
         Some("sse") => return sse(direct_args("sse")),
         Some("grpc") => return grpc_capture_summary(direct_args("grpc")),
+        Some("trend") => return trend_summary(direct_args("trend")),
         Some("recovery") => return recovery(direct_args("recovery")),
         Some("probe") => return run_probe(direct_args("probe")).await,
         _ => {}
@@ -708,6 +728,110 @@ fn policy_catalog(
             }
         })
         .collect())
+}
+
+fn trend_summary(options: Trend) -> ExitCode {
+    let inputs = options
+        .reports
+        .iter()
+        .enumerate()
+        .map(|(index, file)| {
+            check::read_local_input(file).map_err(|error| format!("run {}: {error}", index + 1))
+        })
+        .collect::<Result<Vec<_>, _>>();
+    let report = match inputs.and_then(|entries| {
+        let bytes: Vec<_> = entries.iter().map(Vec::as_slice).collect();
+        trend::analyze_reports(&bytes)
+    }) {
+        Ok(report) => report,
+        Err(error) => return print_offline(Err(error), "trend"),
+    };
+    let worst_run = report.worst_comparable_run().map(|run| run.index);
+    let first_regression = options
+        .max_ping_p95_increase_pct
+        .and_then(|threshold| report.first_regression(threshold).map(|run| run.index));
+    let mut failures = Vec::new();
+    if let Some(threshold) = options.max_ping_p95_increase_pct {
+        use trend::RunStatus;
+        for row in &report.runs {
+            if row.status != RunStatus::Complete {
+                failures.push(format!("run {} did not complete cleanly", row.index));
+            }
+            if row.ping_p95_change_pct.is_none() {
+                failures.push(format!("run {} cannot be compared to baseline", row.index));
+            }
+        }
+        if let Some(index) = first_regression {
+            failures.push(format!("run {index}: p95 increase exceeds {threshold}%"));
+        }
+    }
+    let failed = !failures.is_empty();
+    let verdict = if options.max_ping_p95_increase_pct.is_none() {
+        "not_requested"
+    } else if failed {
+        "fail"
+    } else {
+        "pass"
+    };
+    let output = if options.json {
+        let value = serde_json::json!({
+            "trend_schema_version": 1,
+            "summary": report,
+            "worst_comparable_run": worst_run,
+            "first_regression": first_regression,
+            "verdict": verdict,
+            "failures": failures,
+        });
+        format!("{value}\n")
+    } else {
+        let mut output = String::from(
+            "wsGator trend · saved reports only (run 1 is baseline)\n  Run  Status       Conn.        Errors      p95 ms      vs run 1\n",
+        );
+        for row in &report.runs {
+            let status = match row.status {
+                trend::RunStatus::Complete => "complete",
+                trend::RunStatus::Incomplete => "incomplete",
+                trend::RunStatus::Errors => "errors",
+                trend::RunStatus::Interrupted => "interrupted",
+            };
+            let connections = format!("{}/{}", row.connected, row.requested_connections);
+            let p95 = row
+                .ping_p95_ms
+                .map_or_else(|| "n/a".into(), |value| format!("{value:.2}"));
+            let change = row.ping_p95_change_pct.map_or_else(
+                || {
+                    if !row.matches_baseline_config {
+                        "different settings".into()
+                    } else {
+                        "n/a".into()
+                    }
+                },
+                |value| format!("{value:+.2}%"),
+            );
+            output.push_str(&format!(
+                "  {:>3}  {status:<12} {connections:<12} {:>6} {:>11}  {change:>13}\n",
+                row.index, row.error_count, p95
+            ));
+        }
+        if let Some(index) = worst_run {
+            output.push_str(&format!(
+                "  Highest comparable p95 after baseline: run {index}\n"
+            ));
+        }
+        if verdict == "pass" {
+            output.push_str("PASS: all reports meet the p95 gate.\n");
+        }
+        for detail in failures {
+            output.push_str(&format!("FAIL: {detail}\n"));
+        }
+        output
+    };
+    let code = print_offline(Ok(output), "trend");
+    if code == ExitCode::SUCCESS && failed {
+        ExitCode::FAILURE
+    } else {
+        code
+    }
 }
 
 fn grpc_capture_summary(options: GrpcCapture) -> ExitCode {

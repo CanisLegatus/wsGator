@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0
+
+- Compare ordered local reports with `wsgator trend`, including the earliest
+  p95 regression beyond a threshold and the highest comparable result.
+- Distinguish missing measurements and incompatible configurations from a
+  clean result. The optional CI gate fails rather than treating them as passes.
+- Document the preflight required before a first CLI crate publication.
+
 ## 0.12.0
 
 - Check framing in saved raw gRPC envelope streams with `wsgator grpc`.

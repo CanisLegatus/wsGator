@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="240" viewBox="0 0 980 240" role="img" aria-labelledby="title">
+<title id="title">Trend across three saved reports, with a regression in run two</title>
+<rect width="980" height="240" rx="14" fill="#101825"/>
+<rect width="980" height="31" rx="13" fill="#203044"/>
+<text x="24" y="20" fill="#d2e0eb" font-family="monospace" font-size="12">wsGator · captured offline comparison</text>
+<text x="23" y="58" fill="#80d7ec" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">$ wsgator trend reference.json regression.json recovered.json --max-ping-p95-increase-pct 25</text>
+<text x="23" y="80" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">wsGator trend · saved reports only (run 1 is baseline)</text>
+<text x="23" y="102" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Run  Status       Conn.        Errors      p95 ms      vs run 1</text>
+<text x="23" y="124" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">    1  complete     1/1               0       40.00         +0.00%</text>
+<text x="23" y="146" fill="#ff8793" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">    2  complete     1/1               0       52.00        +30.00%</text>
+<text x="23" y="168" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">    3  complete     1/1               0       39.00         -2.50%</text>
+<text x="23" y="190" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Highest comparable p95 after baseline: run 2</text>
+<text x="23" y="212" fill="#ff8793" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">FAIL: run 2: p95 increase exceeds 25%</text>
+</svg>

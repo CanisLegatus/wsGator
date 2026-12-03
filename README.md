@@ -123,6 +123,24 @@ without displaying the event names, IDs or data.
 
 ![Captured output showing an unfinished final SSE event block](docs/assets/sse-capture.svg)
 
+### Find the first regression across saved reports
+
+```sh
+wsgator trend docs/examples/reference-report.json docs/examples/regression-report.json docs/examples/trend/recovered-latency-report.json --max-ping-p95-increase-pct 25
+```
+
+Supply 2–32 local schema-v1 reports, baseline first, in the order you want to
+compare. The command shows run status, connections, recorded errors and Ping
+RTT p95, then compares measured latency only when the recorded settings match.
+Missing measurements stay missing. The example catches the second run's
+regression even though the third run recovered. Use `--json` for aggregate
+output without input paths or URLs. With a threshold, an increase strictly
+above it, a non-comparable run or a run that did not complete cleanly fails with
+exit status 1. Invalid input exits with status 2. Nothing is sent over the
+network.
+
+![Recorded trend output: the second run regressed and the third recovered](docs/assets/report-trend.svg)
+
 ### Check a saved gRPC envelope stream
 
 ```sh
