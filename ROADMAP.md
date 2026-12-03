@@ -56,8 +56,9 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
 ## Beyond WebSocket
 
 - SSE now has an offline capture reader with aggregate-only output. Live
-  clients and replay are outside this scope. Explore offline gRPC capture
-  summaries separately only if they fit the same reporting workflow.
+  clients and replay are outside this scope. Saved raw gRPC envelope streams
+  also have offline aggregate counts and strict framing checks; neither tool
+  needs a live server.
 - Explore OpenTelemetry export for aggregate results; start with offline
   artifacts and avoid attaching sensitive endpoints or raw messages.
 - Scale the number of reports that can be compared, not the breadth of targets

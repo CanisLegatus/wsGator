@@ -123,6 +123,25 @@ without displaying the event names, IDs or data.
 
 ![Captured output showing an unfinished final SSE event block](docs/assets/sse-capture.svg)
 
+### Check a saved gRPC envelope stream
+
+```sh
+wsgator grpc docs/examples/sample-grpc-envelopes.bin
+wsgator grpc capture.bin --expect-messages 12 --json
+```
+
+Pass a local stream of raw five-byte gRPC envelopes, in one direction, after
+HTTP/2 DATA-frame reassembly. This command does not parse a PCAP or HTTP/2,
+decode protobuf, decompress bodies, contact a server, or replay data. It reports
+how many complete messages and compression flags it saw and how many bytes the
+bodies used as stored. It never outputs payload content. A truncated envelope,
+invalid compression flag, or requested count mismatch exits with status 1;
+input errors exit with status 2. Input is capped at 2 MiB. The bundled
+synthetic example ends with a deliberately incomplete envelope.
+
+![Captured output showing a truncated gRPC envelope](docs/assets/grpc-capture.svg)
+
+
 The included sample has two complete events and one unfinished block.
 Use `--expect-events 2` for an event-count check or `--require-complete` to
 make the unfinished final block a failure. A failed gate exits with code 1;

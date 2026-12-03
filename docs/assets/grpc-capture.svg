@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="200" viewBox="0 0 850 200" role="img" aria-labelledby="title">
+<title id="title">Offline gRPC inspection showing a deliberately truncated envelope</title>
+<rect width="850" height="200" rx="14" fill="#101825"/>
+<rect width="850" height="31" rx="13" fill="#203044"/>
+<text x="24" y="20" fill="#d2e0eb" font-family="monospace" font-size="12">wsGator · captured offline diagnostic</text>
+<text x="23" y="58" fill="#80d7ec" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">$ wsgator grpc sample-grpc-envelopes.bin</text>
+<text x="23" y="80" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">wsGator gRPC · saved envelopes only</text>
+<text x="23" y="102" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Complete messages  2</text>
+<text x="23" y="124" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Compressed flag    1</text>
+<text x="23" y="146" fill="#d2e0eb" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">  Stored body bytes  51 (excludes headers)</text>
+<text x="23" y="168" fill="#ff8793" xml:space="preserve" font-family="DejaVu Sans Mono,monospace" font-size="15">FAIL: truncated envelope payload</text>
+</svg>

@@ -3,6 +3,7 @@ mod archive_view;
 mod check;
 mod contract_demo;
 mod digest;
+mod grpc_capture;
 mod metrics_export;
 mod offline_view;
 mod probe;
@@ -191,6 +192,22 @@ struct Sse {
     require_complete: bool,
 }
 
+#[derive(Parser)]
+#[command(
+    name = "wsgator grpc",
+    about = "Check framing in a saved gRPC envelope stream without networking"
+)]
+struct GrpcCapture {
+    /// Local raw envelope sequence (up to 2 MiB; not HTTP/2 or PCAP)
+    capture: PathBuf,
+    /// Write aggregate statistics and verdict as one JSON document
+    #[arg(long)]
+    json: bool,
+    /// Require exactly this number of complete messages
+    #[arg(long)]
+    expect_messages: Option<u64>,
+}
+
 fn direct_args<T: Parser>(name: &str) -> T {
     T::parse_from(
         std::iter::once(std::ffi::OsString::from(format!("wsgator {name}")))
@@ -209,6 +226,7 @@ fn with_diagnostic_commands(root: Command) -> Command {
         .subcommand(Command::new("catalog").about("List saved reports in a local directory"))
         .subcommand(Command::new("browse").about("Choose saved reports in the terminal"))
         .subcommand(Command::new("sse").about("Summarize a saved SSE capture"))
+        .subcommand(Command::new("grpc").about("Check saved gRPC envelope framing"))
         .subcommand(
             Command::new("recovery").about("Check sustained recovery in saved measurement windows"),
         )
@@ -243,6 +261,7 @@ async fn main() -> ExitCode {
         Some("catalog") => return catalog(direct_args("catalog")),
         Some("browse") => return browse(direct_args("browse")).await,
         Some("sse") => return sse(direct_args("sse")),
+        Some("grpc") => return grpc_capture_summary(direct_args("grpc")),
         Some("recovery") => return recovery(direct_args("recovery")),
         Some("probe") => return run_probe(direct_args("probe")).await,
         _ => {}
@@ -689,6 +708,65 @@ fn policy_catalog(
             }
         })
         .collect())
+}
+
+fn grpc_capture_summary(options: GrpcCapture) -> ExitCode {
+    use grpc_capture::CaptureIssue;
+
+    let report = match check::read_local_input(&options.capture).and_then(|bytes| {
+        grpc_capture::analyze_capture(bytes.as_slice()).map_err(|error| error.to_string())
+    }) {
+        Ok(report) => report,
+        Err(error) => return print_offline(Err(error), "grpc"),
+    };
+    let mut failures = Vec::new();
+    if let Some(issue) = &report.issue {
+        failures.push(
+            match issue {
+                CaptureIssue::TruncatedHeader => "truncated envelope header",
+                CaptureIssue::TruncatedPayload => "truncated envelope payload",
+                CaptureIssue::InvalidCompressionFlag => "invalid compression flag",
+            }
+            .to_string(),
+        );
+    }
+    if let Some(expected) = options.expect_messages
+        && report.messages != expected
+    {
+        failures.push(format!(
+            "expected {expected} complete messages; observed {}",
+            report.messages
+        ));
+    }
+    let failed = !failures.is_empty();
+    let output = if options.json {
+        let value = serde_json::json!({
+            "grpc_capture_schema_version": 1,
+            "summary": report,
+            "verdict": if failed { "fail" } else { "pass" },
+            "failures": failures,
+        });
+        format!("{value}\n")
+    } else {
+        let mut output = format!(
+            "wsGator gRPC · saved envelopes only\n  Complete messages  {}\n  Compressed flag    {}\n  Stored body bytes  {} (excludes headers)\n",
+            report.messages, report.compressed_messages, report.payload_bytes
+        );
+        if failed {
+            for detail in failures {
+                output.push_str(&format!("FAIL: {detail}\n"));
+            }
+        } else {
+            output.push_str("PASS: envelope framing is complete (payloads not validated).\n");
+        }
+        output
+    };
+    let code = print_offline(Ok(output), "grpc");
+    if code == ExitCode::SUCCESS && failed {
+        ExitCode::FAILURE
+    } else {
+        code
+    }
 }
 
 fn sse(options: Sse) -> ExitCode {

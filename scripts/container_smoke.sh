@@ -10,6 +10,13 @@ run=("$engine" run --rm --network=none --read-only --cap-drop=ALL --security-opt
 "${run[@]}" -v "$PWD/docs/examples:/reports:ro" "$image" check /reports/reference-report.json --max-errors 0
 "${run[@]}" -v "$PWD/docs/examples:/reports:ro" "$image" recovery /reports/recovery-observations.json --json | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"status":"recovered", "confirmed_at_ms":3000}'
 "${run[@]}" -v "$PWD/docs/examples:/reports:ro" "$image" sse /reports/sample-event-stream.sse --json | python3 -c 'import json,sys;r=json.load(sys.stdin);assert r["summary"]["events"]==2 and r["summary"]["incomplete_block"] is True'
+grpc_report="$(mktemp)"
+trap 'rm -f "$grpc_report"' EXIT
+grpc_status=0
+"${run[@]}" -v "$PWD/docs/examples:/reports:ro" "$image" grpc /reports/sample-grpc-envelopes.bin --json >"$grpc_report" || grpc_status=$?
+test "$grpc_status" -eq 1
+python3 -c 'import json,sys;r=json.load(sys.stdin);assert r["summary"]["messages"]==2 and r["summary"]["issue"]=="truncated_payload"' <"$grpc_report"
+
 if "${run[@]}" "$image" silent; then
   echo "diagnostic image unexpectedly exposed a load command" >&2
   exit 1

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- Check framing in saved raw gRPC envelope streams with `wsgator grpc`.
+- See complete message totals, compression flags and stored body size; catch
+  truncation, invalid flags or an unexpected count without exposing payloads.
+
 ## 0.11.0
 
 - Inspect saved Server-Sent Events captures offline with `wsgator sse`.
