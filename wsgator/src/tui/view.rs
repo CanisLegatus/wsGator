@@ -508,12 +508,10 @@ fn telemetry(frame: &mut Frame, app: &State, area: Rect) {
         } else {
             live.ping_rtt.as_ref()
         }
+    } else if let Some(report) = report {
+        report.handshake.as_ref()
     } else {
-        if let Some(report) = report {
-            report.handshake.as_ref()
-        } else {
-            live.handshake.as_ref()
-        }
+        live.handshake.as_ref()
     };
     let errors: u64 = report
         .map(|r| &r.errors)

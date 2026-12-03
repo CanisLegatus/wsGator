@@ -187,6 +187,46 @@ Header values, payload contents, and URL query strings are omitted from reports.
 | `2` | Invalid arguments, local setup failure, or report output failure |
 | `130` | Interrupted by Ctrl+C; partial report emitted if output succeeds |
 
+### Offline CI gates
+
+Check an existing schema-v1 JSON report without opening any network connections:
+
+```sh
+wsgator check report.json --min-connected 1 --max-errors 0 --max-ping-p95-ms 30
+wsgator check report.json --baseline baseline.json --max-ping-p95-increase-pct 20
+```
+
+For a reproducible CI policy, check in a JSON file such as
+`{"min_connected":1,"max_errors":0,"max_ping_p95_ms":30}` and run
+`wsgator check report.json --policy ci-thresholds.json`. A policy may also set
+`max_ping_p95_increase_pct`; provide the matching report with `--baseline`.
+Do not mix `--policy` with individual threshold flags.
+
+Supply at least one threshold; all supplied thresholds must pass. Exit codes: `0`
+means pass, `1` means the run was interrupted, a threshold failed, or a requested
+metric has no samples, and `2` means invalid arguments, invalid report, or
+an unusable baseline. An equality passes. `--max-errors` sums recorded error
+categories. Ping p95 is WebSocket heartbeat latency, not application latency.
+
+Use a healthy baseline from the same controlled experiment. For regression
+checks, the two reports must use matching Ping/Pong schedules, requested
+connection counts, durations, intervals and timeouts. The baseline p95 must
+be positive. Choose a baseline with enough samples to be meaningful. The
+command intentionally does not print the report's target.
+
+### Prometheus export
+
+`wsgator metrics report.json > run.prom` converts schema-v1 JSON to Prometheus
+text exposition offline. The fixed series are gauges for one completed or
+partial run. Latency is expressed in seconds; absent measurements are omitted.
+Targets, paths, error labels and other free-form strings never appear in the
+export. It does not host a metrics endpoint or provide live OpenTelemetry.
+
+After `cargo build --workspace --locked`, run
+`python3 -m unittest discover -s scripts -p 'test_qa_*.py'` to verify
+that the CLI handles success, refusal and wrong application response fixtures. These fixtures
+are synthetic reports used to test the CI contract, not benchmark results.
+
 ## Limits
 
 Supported schedules are flat load, linear ramps, and increasing steps. Application login/subscription scripts, protocol adapters such as Socket.IO and WAMP, automatic reconnects, and distributed workers are outside the current scope.
@@ -222,6 +262,8 @@ Repeat `--client PATH` to compare release binaries against the same local echo s
 
 ## Roadmap
 
+See [the product roadmap](ROADMAP.md) for milestones and release gates.
+
 - [x] Persistent interactive control deck, live charts, session logbook, and local demo
 - [x] Settings profiles and JSON export from the TUI
 - [x] Flat-load CLI with Silent, Ping-pong, and paced Flood behaviors
@@ -229,12 +271,11 @@ Repeat `--client PATH` to compare release binaries against the same local echo s
 - [x] Terminal/JSON reporting and local integration tests
 - [x] Reproducible loopback benchmarks and generator resource measurements
 - [x] Linear ramp and stepped profiles with phase reporting and bounded drain
-- [ ] Config files and application sequences: connect, authenticate, subscribe, send
+- [ ] Bounded application contract checks on a bundled local reference fixture
 - [ ] Application-level response correlation and latency measurements
-- [ ] CI thresholds for error rates, connection targets, and latency percentiles
-- [ ] Reconnect policies and reconnect-storm scenarios
-- [ ] Prometheus/OpenTelemetry export
-- [ ] Evaluate distributed workers after single-machine scheduling and reporting stabilize
+- [x] Offline CI gates for error counts, successful connections and Ping p95, including baseline regression
+- [x] Offline Prometheus export from saved reports
+- [ ] Live Prometheus/OpenTelemetry integration
 
 ## License
 

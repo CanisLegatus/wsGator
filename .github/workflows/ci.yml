@@ -25,6 +25,9 @@ jobs:
           cargo build --workspace --locked
           python3 -m pip install pyte==0.8.2
           python3 scripts/tui_smoke.py
+      - name: Check offline report contracts
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s scripts -p 'test_qa_*.py'
   msrv:
     runs-on: ubuntu-latest
     steps:

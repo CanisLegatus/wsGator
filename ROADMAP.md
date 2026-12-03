@@ -1,0 +1,52 @@
+# wsGator product roadmap
+
+**Product promise:** turn an authorized WebSocket check into a reproducible,
+reviewable result. A developer should be able to run the local demo, compare
+two reports and explain a regression without reading raw JSON.
+
+## 0.5: make reports useful outside the terminal
+
+- Policy as code: versionable thresholds for errors, connections and heartbeat
+  latency. An unsuitable baseline or malformed input must never silently pass.
+- Report portability: stable JSON schema, Prometheus text export and no
+  destination strings or ad-hoc labels in exported metrics.
+- Release gate: Linux, macOS and Windows checks; the documented Linux quick
+  start must go from a clean checkout to a local result and a CI verdict.
+
+## 0.6: build a report workbench
+
+- Offline terminal inspector: read a report, see a run's health at a glance,
+  compare with a baseline, and keep the compact layout readable.
+- Next: a local report library with search, retention, recovery from partial
+  writes and a copyable summary for incident and performance reviews.
+- Release gate: inspect a clean run, a refused connection and a degraded
+  baseline in a real terminal and in screen-buffer tests. No network activity
+  while inspecting a report. Include real visual documentation.
+
+## 0.7: verify application behavior in a controlled environment
+
+- Start with a packaged, loopback-only reference fixture for a small sequence:
+  authenticate with dummy data, subscribe, and receive an expected reply.
+- Distinguish application response time from WebSocket heartbeat latency.
+  Track sample counts, mismatches and timeouts in separate report fields.
+- Include a complete deterministic sample project, strict per-check time
+  bounds and a clear cancellation path. Keep transport extensions out of the
+  release until this one path is reliable.
+
+## Beyond WebSocket
+
+- Explore a common report model using **offline** SSE and gRPC sample
+  captures, with protocol-specific fields kept separate. Start with one
+  protocol only once the inspection and CI workflow is solid.
+- Explore OpenTelemetry export for aggregate results; start with offline
+  artifacts and avoid attaching sensitive endpoints or raw messages.
+- Scale the number of reports that can be compared, not the breadth of targets
+  a single run can reach. Unbounded amplification, distributed traffic,
+  arbitrary scripting and reconnect storms are outside this roadmap.
+
+## Definition of done
+
+Every release has a version, GitHub release notes, a working install/demo,
+updated README and interface visuals where relevant, and a visible test record.
+Record platforms and cases not tested. Ship a prerelease instead of claiming
+stable status before the release gate passes.
