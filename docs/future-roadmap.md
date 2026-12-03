@@ -133,6 +133,35 @@ known regression, an interrupted case, and a case where the harness misses
 the intended level. Curves alone are not success criteria. Document what the
 result does and does not prove before expanding coverage.
 
+#### Scenario builder and saved scenarios
+
+**Proposed deliverable:** an offline editor for composing and sharing a
+timeline of test phases. A scenario is reusable data, not a saved copy of
+the application's last-used settings. It can describe a shape, a hold, an
+end-of-session marker, a quiet gap, or a change in the expected client
+behavior. The preview shows these as planned phases, not observed results.
+
+1. **Create and edit.** Start from a blank scenario or a synthetic sample.
+   Insert, reorder, duplicate and remove phases. Give each phase a label,
+   duration and measurement intent. Preview the sequence as a timeline with
+   clear boundaries; show validation errors on the affected phase.
+2. **Save and load.** Store a named scenario in a human-readable, versioned
+   JSON file. Support save, save as, import and export of individual files.
+   Load in a preview before replacing the current draft; require an explicit
+   choice before overwriting it. Refuse malformed files or unsupported schema
+   versions without changing the draft. Preserve stable phase order and
+   settings through a save/load cycle.
+3. **Review and verify.** Compare planned phases with synthetic or already
+   collected measurements offline. Keep gaps, incomplete evidence and
+   recovery separate. The format contains no network destinations,
+   credentials, executable scripts or automatic triggers. The editor and its
+   import path do not start traffic or feed the native load runner.
+
+**Done when:** create a sample with a rise, a hold, a session-end marker, a
+quiet gap and a second rise; save it, reopen it from a clean session and see
+the same phases and graph. An invalid import leaves the current draft
+unchanged. Export and preview work without network access.
+
 ### B2 · Know what the measurement can and cannot prove · P1
 
 - Add a measurement-confidence checklist for the local lab: fixed fixture
