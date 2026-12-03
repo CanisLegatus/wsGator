@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0
+
+- Add a real Windows ConPTY release gate for the offline archive and inspector:
+  open a saved report, compare it with a baseline, switch tabs and quit by key.
+- Document the difference between Windows CLI support and interactive terminal
+  requirements.
+
 ## 0.13.0
 
 - Compare ordered local reports with `wsgator trend`, including the earliest

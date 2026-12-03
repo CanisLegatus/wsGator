@@ -72,6 +72,13 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
   a single run can reach. Unbounded amplification, distributed traffic,
   arbitrary scripting and reconnect storms are outside this roadmap.
 
+## 0.14: validate the interactive workflow on Windows
+
+- Use a real Windows ConPTY for the offline archive and inspector smoke test.
+  Check screen content and navigation keys, not just process exit.
+- Keep ordinary CLI tests and the existing Linux pseudo-terminal tests; this
+  gate measures a different part of platform compatibility.
+
 ## Prepare the CLI crate for crates.io
 
 - Publish as an installable command-line application, not as a promise of a

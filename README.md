@@ -123,6 +123,15 @@ without displaying the event names, IDs or data.
 
 ![Captured output showing an unfinished final SSE event block](docs/assets/sse-capture.svg)
 
+### Windows terminal support
+
+Run the Windows binary in a terminal, for example in a PowerShell tab in
+Windows Terminal. The interactive browsers `browse` and `inspect` need a real
+terminal; ordinary text and JSON commands do not. The Windows CI gate launches
+the native executable under ConPTY, opens a synthetic saved report from the
+archive, switches to the errors tab, and exits with `q`. It does not exercise
+each terminal emulator or font configuration.
+
 ### Find the first regression across saved reports
 
 ```sh
