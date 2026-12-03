@@ -36,3 +36,29 @@ jobs:
         with:
           toolchain: '1.88.0'
       - run: cargo test --workspace --locked
+  publish-rc-1:
+    name: Publish v0.5.0-rc.1 prerelease
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.5.0-rc.1' && github.repository == 'CanisLegatus/wsGator'
+    needs: [test, msrv]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish source-only GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.5.0-rc.1
+          grep -Fx 'version = "0.5.0-rc.1"' wsgator/Cargo.toml
+          existing="$(git ls-remote origin "refs/tags/$tag")"
+          if [[ -n "$existing" ]]; then
+            echo "Tag already exists; refusing to replace it."
+            exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "wsGator $tag" --notes-file "docs/releases/$tag.md"
