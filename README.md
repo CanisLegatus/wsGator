@@ -150,6 +150,18 @@ network.
 
 ![Recorded trend output: the second run regressed and the third recovered](docs/assets/report-trend.svg)
 
+### Share a comparison as one offline HTML file
+
+```sh
+wsgator trend docs/examples/reference-report.json docs/examples/regression-report.json --html > comparison.html
+```
+
+Open the result in a browser or print it. The single file contains its styles and
+a table of aggregate run statistics, with no application URLs, input paths,
+error names or message bodies. It does not load external resources or run
+scripts. Download the [generated example](docs/examples/trend/comparison.html) and open it locally.
+Use the existing text or JSON output, not `--html`, to apply a release gate.
+
 ### Check a saved gRPC envelope stream
 
 ```sh

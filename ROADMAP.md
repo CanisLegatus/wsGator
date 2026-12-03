@@ -79,6 +79,13 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
 - Keep ordinary CLI tests and the existing Linux pseudo-terminal tests; this
   gate measures a different part of platform compatibility.
 
+## 0.15: share offline comparisons
+
+- Export a standalone HTML comparison for sharing and printing, with no
+  external resources and no copied identifiers, message bodies or secrets.
+- Keep the machine-readable JSON and CLI threshold behavior independent of the
+  document view.
+
 ## Prepare the CLI crate for crates.io
 
 - Publish as an installable command-line application, not as a promise of a

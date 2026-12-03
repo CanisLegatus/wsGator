@@ -4,6 +4,7 @@ mod check;
 mod contract_demo;
 mod digest;
 mod grpc_capture;
+mod html_report;
 mod metrics_export;
 mod offline_view;
 mod probe;
@@ -221,6 +222,9 @@ struct Trend {
     /// Write one aggregate JSON document
     #[arg(long)]
     json: bool,
+    /// Write a standalone HTML summary (use a redirect to save it)
+    #[arg(long, conflicts_with_all = ["json", "max_ping_p95_increase_pct"])]
+    html: bool,
     /// Fail if a comparable run exceeds this percentage increase from the baseline
     #[arg(long, value_parser = check::nonnegative)]
     max_ping_p95_increase_pct: Option<f64>,
@@ -746,6 +750,9 @@ fn trend_summary(options: Trend) -> ExitCode {
         Ok(report) => report,
         Err(error) => return print_offline(Err(error), "trend"),
     };
+    if options.html {
+        return print_offline(Ok(html_report::render(&report)), "trend");
+    }
     let worst_run = report.worst_comparable_run().map(|run| run.index);
     let first_regression = options
         .max_ping_p95_increase_pct

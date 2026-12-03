@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>wsGator trend report</title>
+<style>
+  body { margin: 0; background: #f4f6fa; color: #192536; font: 1rem/1.5 system-ui, sans-serif; }
+  main { max-width: 72rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+  h1 { margin: 0 0 1rem; line-height: 1.2; }
+  .table-scroll { overflow-x: auto; border: 1px solid #b9c6d6; border-radius: .5rem; }
+  table { width: 100%; min-width: 42rem; border-collapse: collapse; background: #fff; }
+  caption { text-align: left; padding: .75rem; }
+  th, td { padding: .55rem .75rem; border-top: 1px solid #b9c6d6; text-align: left; }
+  thead th { background: #dfe8f4; vertical-align: bottom; }
+  tbody tr:nth-child(even) { background: #f4f6fa; }
+  .number { text-align: right; font-variant-numeric: tabular-nums; }
+  @media print {
+    body { background: #fff; color: #000; font-size: 9pt; }
+    main { padding: 0; }
+    .table-scroll { overflow: visible; border: 0; }
+    table { min-width: 0; }
+    th, td { overflow-wrap: anywhere; padding: .25rem; }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+<h1 id="report-title">wsGator trend report</h1>
+<div class="table-scroll" role="region" aria-labelledby="report-title" tabindex="0">
+<table>
+<caption>Saved runs in input order. Run 1 is the baseline.</caption>
+<thead><tr>
+<th scope="col">Run</th><th scope="col">Status</th>
+<th scope="col" class="number">Requested</th><th scope="col" class="number">Attempted</th>
+<th scope="col" class="number">Connected</th><th scope="col" class="number">Errors</th>
+<th scope="col" class="number">Ping RTT p95 (ms)</th><th scope="col" class="number">p95 change vs. baseline</th>
+</tr></thead>
+<tbody>
+<tr><th scope="row">1 (baseline)</th><td>Complete</td><td class="number">1</td><td class="number">1</td><td class="number">1</td><td class="number">0</td><td class="number">40.000</td><td class="number">Reference</td></tr>
+<tr><th scope="row">2</th><td>Complete</td><td class="number">1</td><td class="number">1</td><td class="number">1</td><td class="number">0</td><td class="number">52.000</td><td class="number">+30.00%</td></tr>
+</tbody>
+</table>
+</div>
+</main>
+</body>
+</html>

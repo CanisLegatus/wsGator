@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0
+
+- Share a sequence of report aggregates as standalone HTML with
+  `wsgator trend --html`, including the marked baseline and explicit
+  unavailable comparisons. Open or print it without a web service.
+- HTML omits destination URLs and other input strings by design. Text and JSON
+  remain the CI gate formats.
+
 ## 0.14.0
 
 - Add a real Windows ConPTY release gate for the offline archive and inspector:

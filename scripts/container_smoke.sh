@@ -22,6 +22,10 @@ python3 -c 'import json,sys;r=json.load(sys.stdin);assert r["summary"]["messages
   /reports/trend/recovered-latency-report.json --max-ping-p95-increase-pct 30 --json \
   | python3 -c 'import json,sys;r=json.load(sys.stdin);assert r["verdict"]=="pass" and r["worst_comparable_run"]==2'
 
+"${run[@]}" -v "$PWD/docs/examples:/reports:ro" "$image" trend \
+  /reports/reference-report.json /reports/regression-report.json --html \
+  | python3 -c 'import sys;s=sys.stdin.read();assert s.startswith("<!doctype html>") and "+30.00%" in s and "127.0.0.1" not in s'
+
 if "${run[@]}" "$image" silent; then
   echo "diagnostic image unexpectedly exposed a load command" >&2
   exit 1

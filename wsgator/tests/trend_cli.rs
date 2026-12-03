@@ -79,3 +79,41 @@ fn gate_fails_closed_when_recorded_settings_differ() {
         "run 2 cannot be compared to baseline"
     );
 }
+
+#[test]
+fn html_export_is_standalone_and_only_contains_aggregate_data() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/examples");
+    let source = directory.join("reference-report.json");
+    let regression = directory.join("regression-report.json");
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_wsgator"))
+            .args(["trend", "--html"])
+            .arg(&source)
+            .arg(&regression)
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let output = run(&[]);
+    assert!(output.status.success());
+    let html = String::from_utf8(output.stdout).unwrap();
+    assert!(html.starts_with("<!doctype html>"));
+    assert!(html.contains("Content-Security-Policy"));
+    assert!(html.contains("1 (baseline)"));
+    assert!(html.contains("+30.00%"));
+    for private in [
+        "127.0.0.1",
+        "-report.json",
+        "<script",
+        "<link",
+        "http://",
+        "https://",
+    ] {
+        assert!(!html.contains(private), "unexpected: {private}");
+    }
+    assert_eq!(run(&["--json"]).status.code(), Some(2));
+    assert_eq!(
+        run(&["--max-ping-p95-increase-pct", "25"]).status.code(),
+        Some(2)
+    );
+}
