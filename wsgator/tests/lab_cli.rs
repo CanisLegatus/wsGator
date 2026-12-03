@@ -29,3 +29,21 @@ fn lab_has_no_destination_parameter() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn lab_negative_cases_report_the_mismatched_application_step() {
+    for (case, expected_stage) in [("wrong-event", "event"), ("wrong-ack", "subscription")] {
+        let output = Command::new(env!("CARGO_BIN_EXE_wsgator"))
+            .args(["lab", "--case", case, "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["result"], "fail");
+        assert_eq!(report["case"], case);
+        assert_eq!(report["stage"], expected_stage);
+        assert_eq!(report["expected_fault_detected"], true);
+        let message = report["message"].as_str().unwrap();
+        assert!(!message.contains("status:43") && !message.contains("subscribed:other"));
+    }
+}

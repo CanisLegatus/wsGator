@@ -4,8 +4,8 @@ use crate::{
     report::{Counters, Latency, LiveSnapshot, PhaseStart, Report, add, inc, load},
 };
 use futures::{SinkExt, StreamExt};
+use rustls::pki_types::{CertificateDer, pem::PemObject};
 use std::{
-    io::Cursor,
     sync::{Arc, Mutex, atomic::Ordering},
     time::Duration,
 };
@@ -24,6 +24,7 @@ use tokio_util::sync::CancellationToken;
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 const MAX_PAYLOAD: usize = 16 * 1024 * 1024;
+const MAX_CA_PEM: usize = 2 * 1024 * 1024;
 
 struct Prepared {
     config: Config,
@@ -65,10 +66,25 @@ impl Prepared {
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
         if let Some(path) = &config.ca_cert {
-            let data = tokio::fs::read(path)
+            if !tokio::fs::metadata(path)
+                .await
+                .map_err(|e| format!("cannot read CA file metadata: {e}"))?
+                .is_file()
+            {
+                return Err("CA file must be a regular file".into());
+            }
+            let file = tokio::fs::File::open(path)
                 .await
                 .map_err(|e| format!("cannot read CA file: {e}"))?;
-            let certs = rustls_pemfile::certs(&mut Cursor::new(data))
+            let mut data = Vec::new();
+            file.take((MAX_CA_PEM + 1) as u64)
+                .read_to_end(&mut data)
+                .await
+                .map_err(|e| format!("cannot read CA file: {e}"))?;
+            if data.len() > MAX_CA_PEM {
+                return Err("CA PEM exceeds 2 MiB".into());
+            }
+            let certs = CertificateDer::pem_slice_iter(&data)
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|e| format!("invalid CA PEM: {e}"))?;
             if certs.is_empty() {

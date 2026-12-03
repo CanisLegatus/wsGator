@@ -984,3 +984,16 @@ fn cli_rejects_invalid_load_profiles() {
         );
     }
 }
+
+#[tokio::test]
+async fn rejects_oversized_ca_before_connecting() {
+    let ca = TempFile::new(&vec![b' '; 2 * 1024 * 1024 + 1]);
+    let cfg = config(
+        "ws://127.0.0.1:0",
+        &["silent", "--ca-cert", ca.0.to_str().unwrap()],
+    );
+    let error = wsgator::run(cfg, CancellationToken::new())
+        .await
+        .unwrap_err();
+    assert_eq!(error, "CA PEM exceeds 2 MiB");
+}

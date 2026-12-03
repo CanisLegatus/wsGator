@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+
+- The local lab can deliberately produce a wrong subscription acknowledgement
+  or wrong event. The human and JSON results identify the failed stage
+  without printing protocol payloads.
+- Retired the separate unmaintained PEM reader, bounded user-supplied CA
+  files and updated the futures stack to drop an unmaintained dependency.
+- Clarified in the README which workflow uses the network and how.
+
 ## 0.9.0
 
 - Single-connection `probe` for explicitly authorized WebSocket endpoints;

@@ -75,6 +75,34 @@ struct Lab {
     /// Write one JSON result to stdout
     #[arg(long)]
     json: bool,
+    /// Select a fixed case on the bundled loopback fixture
+    #[arg(long, value_enum, default_value = "healthy")]
+    case: LabCaseArg,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum LabCaseArg {
+    Healthy,
+    WrongEvent,
+    WrongAck,
+}
+
+impl LabCaseArg {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Healthy => "healthy",
+            Self::WrongEvent => "wrong-event",
+            Self::WrongAck => "wrong-ack",
+        }
+    }
+
+    fn expected_stage(self) -> Option<&'static str> {
+        match self {
+            Self::Healthy => None,
+            Self::WrongEvent => Some("event"),
+            Self::WrongAck => Some("subscription"),
+        }
+    }
 }
 
 #[derive(Parser)]
@@ -315,10 +343,40 @@ fn print_offline(output: Result<String, String>, command: &str) -> ExitCode {
 }
 
 async fn run_lab(options: Lab) -> ExitCode {
-    let report = match contract_demo::run_contract_demo().await {
+    use contract_demo::LabCase;
+    let case = options.case;
+    let run = match case {
+        LabCaseArg::Healthy => contract_demo::run_contract_demo().await,
+        LabCaseArg::WrongEvent => contract_demo::run_lab_case(LabCase::WrongEventId).await,
+        LabCaseArg::WrongAck => contract_demo::run_lab_case(LabCase::WrongSubscriptionAck).await,
+    };
+    let report = match run {
         Ok(report) => report,
         Err(error) => {
-            eprintln!("wsGator lab: {error}");
+            let stage = error
+                .step()
+                .map(contract_demo::Step::as_str)
+                .unwrap_or("deadline");
+            let expected = case.expected_stage() == Some(stage);
+            if options.json {
+                let value = serde_json::json!({
+                    "lab_schema_version": 1,
+                    "result": "fail",
+                    "scope": "built-in-loopback-only",
+                    "case": case.label(),
+                    "stage": stage,
+                    "expected_fault_detected": expected,
+                    "message": error.to_string(),
+                });
+                let status = print_offline(Ok(format!("{value}\n")), "lab");
+                if status != ExitCode::SUCCESS {
+                    return status;
+                }
+            } else if expected {
+                eprintln!("EXPECTED FIXTURE FAILURE: {error}");
+            } else {
+                eprintln!("wsGator lab: {error}");
+            }
             return ExitCode::FAILURE;
         }
     };
@@ -331,6 +389,7 @@ async fn run_lab(options: Lab) -> ExitCode {
             "lab_schema_version": 1,
             "result": "pass",
             "scope": "built-in-loopback-only",
+            "case": case.label(),
             "ping_rtt_ms": ping,
             "subscription_ack_ms": subscribe,
             "expected_event_ms": event,

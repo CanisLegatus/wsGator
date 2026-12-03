@@ -1,6 +1,6 @@
 [package]
 name = "wsgator"
-version = "0.9.0"
+version = "0.9.1"
 edition = "2024"
 rust-version = "1.88"
 license = { workspace = true }
@@ -28,7 +28,6 @@ tokio-tungstenite = { version = "0.26.2", features = ["rustls-tls-webpki-roots"]
 tokio-util = { version = "0.7", features = ["rt"] }
 url = "2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-rustls-pemfile = "2"
 webpki-roots = "0.26"
 
 [dev-dependencies]

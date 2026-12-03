@@ -30,25 +30,65 @@ pub struct ContractReport {
     pub event_latency: Duration,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
+    Setup,
+    Handshake,
     Ping,
     Subscription,
     Event,
     Close,
 }
 
+impl Step {
+    /// A stable, payload-free name for the stage.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Setup => "setup",
+            Self::Handshake => "handshake",
+            Self::Ping => "ping",
+            Self::Subscription => "subscription",
+            Self::Event => "event",
+            Self::Close => "close",
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum ContractError {
     DeadlineExceeded,
     Io(io::Error),
-    WebSocket(&'static str),
+    WebSocket {
+        step: Step,
+        category: &'static str,
+    },
     UnexpectedPeer,
     UnexpectedMessage {
         step: Step,
         expected: Message,
         actual: Option<Message>,
     },
+}
+
+impl ContractError {
+    /// The stage that reported the error, if it is specific to one stage.
+    pub const fn step(&self) -> Option<Step> {
+        match self {
+            Self::DeadlineExceeded => None,
+            Self::Io(_) | Self::UnexpectedPeer => Some(Step::Setup),
+            Self::WebSocket { step, .. } | Self::UnexpectedMessage { step, .. } => Some(*step),
+        }
+    }
+
+    fn websocket(step: Step, error: WsError) -> Self {
+        let category = match error {
+            WsError::Io(_) => "I/O",
+            WsError::Protocol(_) => "protocol",
+            WsError::Capacity(_) => "capacity",
+            _ => "connection",
+        };
+        Self::WebSocket { step, category }
+    }
 }
 
 impl std::fmt::Display for ContractError {
@@ -61,22 +101,30 @@ impl std::fmt::Display for ContractError {
             Message::Close(_) => "close",
             Message::Frame(_) => "raw frame",
         };
+        if let Some(step) = self.step() {
+            write!(out, "{}: ", step.as_str())?;
+        }
         match self {
             Self::DeadlineExceeded => {
                 out.write_str("local fixture exceeded the five-second deadline")
             }
             Self::Io(error) => write!(out, "local fixture I/O failed ({:?})", error.kind()),
-            Self::WebSocket(category) => {
+            Self::WebSocket { category, .. } => {
                 write!(out, "local WebSocket exchange failed ({category})")
             }
             Self::UnexpectedPeer => out.write_str("an unexpected peer reached the local fixture"),
             Self::UnexpectedMessage {
-                step,
                 expected,
-                actual,
+                actual: Some(actual),
+                ..
+            } if frame(expected) == frame(actual) => {
+                write!(out, "unexpected {} payload", frame(actual))
+            }
+            Self::UnexpectedMessage {
+                expected, actual, ..
             } => write!(
                 out,
-                "{step:?}: expected matching {}; received {}",
+                "expected {}; received {}",
                 frame(expected),
                 actual.as_ref().map(frame).unwrap_or("end of stream")
             ),
@@ -90,38 +138,30 @@ impl From<io::Error> for ContractError {
     }
 }
 
-impl From<WsError> for ContractError {
-    fn from(error: WsError) -> Self {
-        Self::WebSocket(match error {
-            WsError::Io(_) => "I/O",
-            WsError::Protocol(_) => "protocol",
-            WsError::Capacity(_) => "capacity",
-            _ => "connection",
-        })
-    }
-}
-
-enum Fixture {
-    ExpectedEvent,
-    #[cfg(test)]
+/// Fixed cases supported by the built-in loopback lab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabCase {
+    Healthy,
     WrongEventId,
+    WrongSubscriptionAck,
 }
 
 /// Runs the demo once, including the opening and closing WebSocket handshakes.
 pub async fn run_contract_demo() -> Result<ContractReport, ContractError> {
-    run(Fixture::ExpectedEvent).await
+    run_lab_case(LabCase::Healthy).await
 }
 
-async fn run(fixture: Fixture) -> Result<ContractReport, ContractError> {
+/// Runs a fixed case once on a fresh private loopback fixture.
+pub async fn run_lab_case(case: LabCase) -> Result<ContractReport, ContractError> {
     let deadline = Instant::now() + DEADLINE;
-    let result = timeout_at(deadline, exchange(fixture)).await;
+    let result = timeout_at(deadline, exchange(case)).await;
     match result {
         Ok(result) if Instant::now() < deadline => result,
         _ => Err(ContractError::DeadlineExceeded),
     }
 }
 
-async fn exchange(fixture: Fixture) -> Result<ContractReport, ContractError> {
+async fn exchange(case: LabCase) -> Result<ContractReport, ContractError> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let address = listener.local_addr()?;
     let (client, server) = tokio::try_join!(TcpStream::connect(address), listener.accept())?;
@@ -134,43 +174,56 @@ async fn exchange(fixture: Fixture) -> Result<ContractReport, ContractError> {
 
     let request = format!("ws://{address}/contract-demo");
     let ((client, _), server) =
-        tokio::try_join!(client_async(request, client), accept_async(server))?;
-    let (report, served) = tokio::join!(check_contract(client), serve_fixture(server, fixture));
+        tokio::try_join!(client_async(request, client), accept_async(server))
+            .map_err(|error| ContractError::websocket(Step::Handshake, error))?;
+    let (report, served) = tokio::join!(check_contract(client), serve_fixture(server, case));
     served?;
     report
 }
 
-async fn serve_fixture(mut socket: Socket, fixture: Fixture) -> Result<(), ContractError> {
+async fn serve_fixture(mut socket: Socket, case: LabCase) -> Result<(), ContractError> {
     expect(&mut socket, Step::Ping, Message::Ping(PING.into())).await?;
-    socket.flush().await?;
+    socket
+        .flush()
+        .await
+        .map_err(|error| ContractError::websocket(Step::Ping, error))?;
     expect(&mut socket, Step::Subscription, Message::text(SUBSCRIBE)).await?;
-    socket.send(Message::text(SUBSCRIBED)).await?;
-    let event = match fixture {
-        Fixture::ExpectedEvent => EVENT,
-        #[cfg(test)]
-        Fixture::WrongEventId => "event:status:43",
+    let (ack, event) = match case {
+        LabCase::Healthy => (SUBSCRIBED, Some(EVENT)),
+        LabCase::WrongEventId => (SUBSCRIBED, Some("event:status:43")),
+        LabCase::WrongSubscriptionAck => ("subscribed:other", None),
     };
-    socket.send(Message::text(event)).await?;
+    send(&mut socket, Step::Subscription, Message::text(ack)).await?;
+    if let Some(event) = event {
+        send(&mut socket, Step::Event, Message::text(event)).await?;
+    }
     expect(&mut socket, Step::Close, Message::Close(None)).await?;
-    socket.flush().await?;
-    Ok(())
+    socket
+        .flush()
+        .await
+        .map_err(|error| ContractError::websocket(Step::Close, error))
 }
 
 async fn check_contract(mut socket: Socket) -> Result<ContractReport, ContractError> {
     let report = measure_contract(&mut socket).await;
-    socket.send(Message::Close(None)).await?;
-    expect(&mut socket, Step::Close, Message::Close(None)).await?;
-    report
+    let close = async {
+        send(&mut socket, Step::Close, Message::Close(None)).await?;
+        expect(&mut socket, Step::Close, Message::Close(None)).await
+    }
+    .await;
+    let report = report?;
+    close?;
+    Ok(report)
 }
 
 async fn measure_contract(socket: &mut Socket) -> Result<ContractReport, ContractError> {
     let ping_started = Instant::now();
-    socket.send(Message::Ping(PING.into())).await?;
+    send(socket, Step::Ping, Message::Ping(PING.into())).await?;
     expect(socket, Step::Ping, Message::Pong(PING.into())).await?;
     let ping_rtt = ping_started.elapsed();
 
     let subscription_started = Instant::now();
-    socket.send(Message::text(SUBSCRIBE)).await?;
+    send(socket, Step::Subscription, Message::text(SUBSCRIBE)).await?;
     expect(socket, Step::Subscription, Message::text(SUBSCRIBED)).await?;
     let subscription_latency = subscription_started.elapsed();
     expect(socket, Step::Event, Message::text(EVENT)).await?;
@@ -183,8 +236,19 @@ async fn measure_contract(socket: &mut Socket) -> Result<ContractReport, Contrac
     })
 }
 
+async fn send(socket: &mut Socket, step: Step, message: Message) -> Result<(), ContractError> {
+    socket
+        .send(message)
+        .await
+        .map_err(|error| ContractError::websocket(step, error))
+}
+
 async fn expect(socket: &mut Socket, step: Step, expected: Message) -> Result<(), ContractError> {
-    let actual = socket.next().await.transpose()?;
+    let actual = socket
+        .next()
+        .await
+        .transpose()
+        .map_err(|error| ContractError::websocket(step, error))?;
     if actual.as_ref() == Some(&expected) {
         return Ok(());
     }
@@ -209,7 +273,9 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_an_unexpected_event_id() {
-        let error = run(Fixture::WrongEventId).await.unwrap_err();
+        let error = run_lab_case(LabCase::WrongEventId).await.unwrap_err();
+        assert_eq!(error.step(), Some(Step::Event));
+        assert_eq!(error.to_string(), "event: unexpected text payload");
         let ContractError::UnexpectedMessage {
             step,
             expected,
@@ -221,5 +287,22 @@ mod tests {
         assert_eq!(step, Step::Event);
         assert_eq!(expected, Message::text("event:status:42"));
         assert_eq!(actual, Some(Message::text("event:status:43")));
+    }
+
+    #[tokio::test]
+    async fn rejects_an_unexpected_subscription_ack() {
+        let error = run_lab_case(LabCase::WrongSubscriptionAck)
+            .await
+            .unwrap_err();
+        assert_eq!(error.step(), Some(Step::Subscription));
+        assert_eq!(error.to_string(), "subscription: unexpected text payload");
+        let ContractError::UnexpectedMessage {
+            expected, actual, ..
+        } = error
+        else {
+            panic!("expected a subscription mismatch, received {error:?}");
+        };
+        assert_eq!(expected, Message::text("subscribed:status"));
+        assert_eq!(actual, Some(Message::text("subscribed:other")));
     }
 }
