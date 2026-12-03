@@ -116,6 +116,9 @@ with a reviewed baseline, a reusable CI job and useful failure reports.
 In parallel, improve local scenario coverage and the confidence of its
 measurements. Protocol expansion is a later decision, not a dependency.
 
+For flat, ramp, step, peak/recovery, soak and nonlinear shapes, see the
+[workload-profile plan](docs/future-roadmap.md#workload-profile-plan).
+
 See the [detailed future roadmap](docs/future-roadmap.md) for prerequisites,
 acceptance criteria and explicit non-goals. Everything in that document is
 proposed; the latest shipped baseline is v0.17.0.

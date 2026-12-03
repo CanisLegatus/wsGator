@@ -98,6 +98,41 @@ to test alert behavior.
 path, reproduces its verdict with the same input, explains the failed stage, and
 runs without contacting external services.
 
+#### Workload profile plan
+
+A **shape** describes how a chosen quantity changes over time. A **scenario**
+defines what we want to learn and how we decide if the result is usable.
+These are proposals for bounded local fixtures and offline profile previews
+or stored measurements, not new remote load modes. There is no universal
+required set of curves: select the shape for the measurement question.
+[Grafana k6 test types](https://grafana.com/docs/k6/latest/testing-guides/automated-performance-testing/)
+and [Microsoft performance testing guidance](https://learn.microsoft.com/en-us/azure/well-architected/performance-efficiency/performance-test)
+are references for the scenario categories, not standards mandating the curves.
+
+| Profile or scenario | Priority and status | Measurement question / evidence |
+| --- | --- | --- |
+| Flat / steady plateau | Baseline; already supported | Establish a stable reference. Show planned and observed levels separately so an unreached plateau cannot pass. |
+| Linear up / down | First; up exists, down proposed | Distinguish startup effects from the behavior during a controlled decrease. Render and validate both directions; do not equate normal shutdown with measured recovery. |
+| Rising / falling steps | First; rising exists, falling proposed | Compare stable windows at different levels, including after a decrease. Report incomplete windows rather than silently comparing them. |
+| Peak → return → recovery | First; proposed scenario; offline recovery analysis exists | Use synthetic evidence of a brief change followed by return to baseline. Mark recovery only after enough valid healthy windows; test a missing-window case too. |
+| Soak / endurance | Second; proposed scenario built around a plateau | Detect gradual drift or resource growth. Compare early and late stable windows and flag incomplete evidence. This is not a new curve. |
+| Logarithmic rise | Third; proposed | Evaluate cases with a faster change early and a slower change later. Verify the intended shape and boundaries in offline previews. |
+| Exponential rise | Third; proposed | Evaluate cases with a slower change early and a faster change later. Verify the intended shape and boundaries in offline previews. |
+| Periodic wave | Fourth; proposed | Study repeatability across rising and falling periods; separate transient behavior from cumulative drift with synthetic results. |
+
+**Measurement contract:** label the quantity on every graph. Keep active
+connections, new connections per unit time and messages per unit time as three
+distinct quantities; one cannot stand in for another. Display planned versus
+observed values and mark startup, stable windows, and recovery independently.
+Compare repeated measurements only when the fixture, environment, settings
+and measurement windows are equivalent. Mark unavailable or harness-limited
+measurements without treating them as a service regression or a pass.
+
+**Acceptance:** the local/offline examples demonstrate a known-good case, a
+known regression, an interrupted case, and a case where the harness misses
+the intended level. Curves alone are not success criteria. Document what the
+result does and does not prove before expanding coverage.
+
 ### B2 · Know what the measurement can and cannot prove · P1
 
 - Add a measurement-confidence checklist for the local lab: fixed fixture

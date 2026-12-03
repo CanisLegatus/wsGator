@@ -18,9 +18,9 @@
 <text x="60" y="402" fill="#c9d8e7" font-size="17" font-weight="400">result when data is missing.</text>
 <rect x="410" y="286" width="330" height="132" rx="18" fill="#1d2c45" stroke="#a8c5ff" stroke-opacity=".55"/>
 <text x="430" y="317" fill="#a8c5ff" font-size="17" font-weight="700">B1 · P1</text>
-<text x="430" y="350" fill="#f0f7ff" font-size="25" font-weight="700">Cover real behaviors</text>
-<text x="430" y="380" fill="#c9d8e7" font-size="17" font-weight="400">Deterministic local fixtures</text>
-<text x="430" y="402" fill="#c9d8e7" font-size="17" font-weight="400">and a coverage matrix.</text>
+<text x="430" y="350" fill="#f0f7ff" font-size="25" font-weight="700">Cover workload shapes</text>
+<text x="430" y="380" fill="#c9d8e7" font-size="17" font-weight="400">Spikes, soak and nonlinear</text>
+<text x="430" y="402" fill="#c9d8e7" font-size="17" font-weight="400">shapes on local fixtures.</text>
 <path d="M205 420v16m-6-6 6 6 6-6" fill="none" stroke="#8de5c3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M575 420v16m-6-6 6 6 6-6" fill="none" stroke="#a8c5ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="40" y="444" width="330" height="132" rx="18" fill="#172f33" stroke="#8de5c3" stroke-opacity=".55"/>
 <text x="60" y="475" fill="#8de5c3" font-size="17" font-weight="700">A2 · P0</text>
