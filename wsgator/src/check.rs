@@ -100,13 +100,17 @@ pub(crate) fn read_json(path: &Path) -> Result<Vec<u8>, String> {
 
 impl Report {
     fn read(path: &Path) -> Result<Self, String> {
-        let value: serde_json::Value = serde_json::from_slice(&read_json(path)?)
-            .map_err(|e| format!("invalid report JSON: {e}"))?;
+        let value: serde_json::Value = serde_json::from_slice(&read_json(path)?).map_err(|e| {
+            format!(
+                "invalid report JSON at line {}, column {}",
+                e.line(),
+                e.column()
+            )
+        })?;
         if value.get("schema_version").and_then(|v| v.as_u64()) != Some(1) {
             return Err("expected report schema_version 1".into());
         }
-        let report: Self =
-            serde_json::from_value(value).map_err(|e| format!("invalid report fields: {e}"))?;
+        let report: Self = serde_json::from_value(value).map_err(|_| "invalid report fields")?;
         if report.schema_version != 1
             || !matches!(
                 report.behavior.as_str(),
@@ -164,8 +168,13 @@ impl Check {
 
     fn evaluate(&self) -> Result<Vec<String>, String> {
         let policy = if let Some(path) = &self.policy {
-            serde_json::from_slice::<Policy>(&read_json(path)?)
-                .map_err(|e| format!("invalid threshold policy: {e}"))?
+            serde_json::from_slice::<Policy>(&read_json(path)?).map_err(|e| {
+                format!(
+                    "invalid threshold policy at line {}, column {}",
+                    e.line(),
+                    e.column()
+                )
+            })?
         } else {
             Policy {
                 min_connected: self.min_connected,

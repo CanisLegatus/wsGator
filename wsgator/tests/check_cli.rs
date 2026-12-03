@@ -166,3 +166,12 @@ fn accepts_versionable_policy_and_rejects_bad_or_conflicting_policy() {
         1,
     );
 }
+
+#[test]
+fn rejects_bad_fields_without_echoing_report_contents() {
+    let mut invalid = report(10.0);
+    invalid["connected"] = json!("sensitive-from-malformed-report");
+    let out = Fixture::new(&invalid).check(&["--max-errors", "0"]);
+    code(&out, 2);
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("sensitive-from-malformed-report"));
+}

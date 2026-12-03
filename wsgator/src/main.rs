@@ -4,15 +4,19 @@ mod contract_demo;
 mod digest;
 mod metrics_export;
 mod offline_view;
+mod probe;
+mod recovery;
 
-use clap::{Arg, ArgAction, Command, CommandFactory, FromArgMatches, Parser};
+#[cfg(not(feature = "diagnostic-container"))]
+use clap::{Arg, ArgAction, CommandFactory, FromArgMatches};
+use clap::{Command, Parser};
 use std::{
     io::{self, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::ExitCode,
 };
-use tokio_util::sync::CancellationToken;
-use wsgator::config::Config;
+#[cfg(not(feature = "diagnostic-container"))]
+use {std::path::Path, tokio_util::sync::CancellationToken, wsgator::config::Config};
 
 #[derive(Parser)]
 #[command(
@@ -85,71 +89,106 @@ struct Catalog {
     problems: bool,
 }
 
-#[tokio::main]
-async fn main() -> ExitCode {
-    if std::env::args_os().len() == 1 {
-        return interactive(false, None).await;
-    }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("check")) {
-        return check::Check::parse_from(
-            std::iter::once(std::ffi::OsString::from("wsgator check"))
-                .chain(std::env::args_os().skip(2)),
-        )
-        .run();
-    }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("metrics")) {
-        let options = Metrics::parse_from(
-            std::iter::once(std::ffi::OsString::from("wsgator metrics"))
-                .chain(std::env::args_os().skip(2)),
-        );
-        return metrics(options);
-    }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("digest")) {
-        let options = Digest::parse_from(
-            std::iter::once(std::ffi::OsString::from("wsgator digest"))
-                .chain(std::env::args_os().skip(2)),
-        );
-        let output = options.files.read().and_then(|(current, baseline)| {
-            digest::render_markdown(&current, baseline.as_deref()).map_err(str::to_string)
-        });
-        return print_offline(output, "digest");
-    }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("inspect")) {
-        let options = Inspect::parse_from(
-            std::iter::once(std::ffi::OsString::from("wsgator inspect"))
-                .chain(std::env::args_os().skip(2)),
-        );
-        return match offline_view::run(&options.files.report, options.files.baseline.as_deref())
-            .await
-        {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("wsGator inspect: {error}");
-                ExitCode::from(2)
-            }
-        };
-    }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("lab")) {
-        let options = Lab::parse_from(
-            std::iter::once(std::ffi::OsString::from("wsgator lab"))
-                .chain(std::env::args_os().skip(2)),
-        );
-        return run_lab(options).await;
-    }
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("catalog")) {
-        let options = Catalog::parse_from(
-            std::iter::once(std::ffi::OsString::from("wsgator catalog"))
-                .chain(std::env::args_os().skip(2)),
-        );
-        return catalog(options);
-    }
-    let matches = Config::command()
-        .subcommand(Command::new("check").about("Check thresholds in a saved JSON report"))
+#[derive(Parser)]
+#[command(
+    name = "wsgator recovery",
+    about = "Check sustained recovery in saved measurement windows"
+)]
+struct Recovery {
+    /// Local JSON file of consecutive measurement windows
+    input: PathBuf,
+    /// Write one JSON result to stdout
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Parser)]
+#[command(
+    name = "wsgator probe",
+    about = "Check reachability with one WebSocket connection and one Ping"
+)]
+struct Probe {
+    /// Authorized WebSocket URL (wss://, or ws:// on a loopback IP)
+    #[arg(long)]
+    url: String,
+    /// Write one JSON result to stdout (also on failure)
+    #[arg(long)]
+    json: bool,
+}
+
+fn direct_args<T: Parser>(name: &str) -> T {
+    T::parse_from(
+        std::iter::once(std::ffi::OsString::from(format!("wsgator {name}")))
+            .chain(std::env::args_os().skip(2)),
+    )
+}
+
+fn with_diagnostic_commands(root: Command) -> Command {
+    let root =
+        root.subcommand(Command::new("probe").about("Check one authorized WebSocket endpoint"));
+    root.subcommand(Command::new("check").about("Check thresholds in a saved JSON report"))
         .subcommand(Command::new("metrics").about("Export a saved JSON report for Prometheus"))
         .subcommand(Command::new("digest").about("Summarize a saved JSON report in Markdown"))
         .subcommand(Command::new("inspect").about("Open saved reports in the terminal inspector"))
         .subcommand(Command::new("lab").about("Run a fixed demo on a built-in local fixture"))
         .subcommand(Command::new("catalog").about("List saved reports in a local directory"))
+        .subcommand(
+            Command::new("recovery").about("Check sustained recovery in saved measurement windows"),
+        )
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let first = std::env::args_os().nth(1);
+    match first.as_deref().and_then(std::ffi::OsStr::to_str) {
+        Some("check") => return direct_args::<check::Check>("check").run(),
+        Some("metrics") => return metrics(direct_args("metrics")),
+        Some("digest") => {
+            let options = direct_args::<Digest>("digest");
+            let output = options.files.read().and_then(|(current, baseline)| {
+                digest::render_markdown(&current, baseline.as_deref()).map_err(str::to_string)
+            });
+            return print_offline(output, "digest");
+        }
+        Some("inspect") => {
+            let options = direct_args::<Inspect>("inspect");
+            return match offline_view::run(&options.files.report, options.files.baseline.as_deref())
+                .await
+            {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("wsGator inspect: {error}");
+                    ExitCode::from(2)
+                }
+            };
+        }
+        Some("lab") => return run_lab(direct_args("lab")).await,
+        Some("catalog") => return catalog(direct_args("catalog")),
+        Some("recovery") => return recovery(direct_args("recovery")),
+        Some("probe") => return run_probe(direct_args("probe")).await,
+        _ => {}
+    }
+    #[cfg(feature = "diagnostic-container")]
+    {
+        let root = with_diagnostic_commands(
+            Command::new("wsgator")
+                .about("wsGator diagnostic container (no load generation)")
+                .version(env!("CARGO_PKG_VERSION"))
+                .arg_required_else_help(true),
+        );
+        root.get_matches();
+        ExitCode::SUCCESS
+    }
+    #[cfg(not(feature = "diagnostic-container"))]
+    full_cli(first.is_none()).await
+}
+
+#[cfg(not(feature = "diagnostic-container"))]
+async fn full_cli(no_arguments: bool) -> ExitCode {
+    if no_arguments {
+        return interactive(false, None).await;
+    }
+    let matches = with_diagnostic_commands(Config::command())
         .subcommand(
             Command::new("tui")
                 .about("Open the persistent interactive control deck")
@@ -164,8 +203,10 @@ async fn main() -> ExitCode {
     if let Some(("tui", args)) = matches.subcommand() {
         return interactive(args.get_flag("no-profile"), Some(&matches)).await;
     }
-    if let Some(name @ ("check" | "metrics" | "digest" | "inspect" | "lab" | "catalog")) =
-        matches.subcommand_name()
+    if let Some(
+        name @ ("check" | "metrics" | "digest" | "inspect" | "lab" | "catalog" | "recovery"
+        | "probe"),
+    ) = matches.subcommand_name()
     {
         Config::command()
             .error(
@@ -224,6 +265,7 @@ async fn main() -> ExitCode {
     }
 }
 
+#[cfg(not(feature = "diagnostic-container"))]
 async fn interactive(no_profile: bool, matches: Option<&clap::ArgMatches>) -> ExitCode {
     match wsgator::tui::run(no_profile, matches).await {
         Ok(()) => ExitCode::SUCCESS,
@@ -327,4 +369,97 @@ fn catalog(options: Catalog) -> ExitCode {
     })
     .map_err(|error| error.to_string());
     print_offline(report, "catalog")
+}
+
+fn recovery(options: Recovery) -> ExitCode {
+    use recovery::RecoveryResult;
+    let result = check::read_json(&options.input)
+        .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "input must be UTF-8".into()))
+        .and_then(|text| {
+            recovery::analyze_recovery(&text).map_err(|error| {
+                match error {
+                    recovery::RecoveryError::Json => "invalid recovery JSON",
+                    recovery::RecoveryError::Limits => "invalid recovery limits",
+                    recovery::RecoveryError::Window => "invalid measurement window or ordering",
+                }
+                .to_owned()
+            })
+        });
+    let result = match result {
+        Ok(result) => result,
+        Err(error) => return print_offline(Err(error), "recovery"),
+    };
+    let output = if options.json {
+        serde_json::to_string(&result)
+            .map(|s| s + "\n")
+            .map_err(|_| "cannot serialize recovery result".into())
+    } else {
+        Ok(match result {
+            RecoveryResult::Recovered { confirmed_at_ms } => {
+                format!("RECOVERED: confirmed at {confirmed_at_ms} ms after the event.\n")
+            }
+            RecoveryResult::NotObserved => {
+                "NOT OBSERVED: insufficient consecutive healthy windows.\n".into()
+            }
+        })
+    };
+    let out = print_offline(output, "recovery");
+    if out == ExitCode::SUCCESS && result == RecoveryResult::NotObserved {
+        ExitCode::FAILURE
+    } else {
+        out
+    }
+}
+
+async fn run_probe(options: Probe) -> ExitCode {
+    let ms = |value: std::time::Duration| value.as_secs_f64() * 1000.0;
+    match probe::probe(&options.url).await {
+        Ok(result) => {
+            let tcp = ms(result.tcp_latency);
+            let tls = result.tls_latency.map(ms);
+            let upgrade = ms(result.upgrade_latency);
+            let pong = ms(result.heartbeat_latency);
+            let text = if options.json {
+                let value = serde_json::json!({
+                    "probe_schema_version": 1,
+                    "status": "pass",
+                    "tcp_ms": tcp,
+                    "tls_ms": tls,
+                    "upgrade_ms": upgrade,
+                    "pong_ms": pong,
+                });
+                format!("{value}\n")
+            } else {
+                let tls = tls.map_or_else(
+                    || "not used (loopback only)".into(),
+                    |n| format!("{n:.3} ms"),
+                );
+                format!(
+                    "PASS: WebSocket reachable; matching Pong received.\n  TCP      {tcp:.3} ms\n  TLS      {tls}\n  Upgrade  {upgrade:.3} ms\n  Pong     {pong:.3} ms\n"
+                )
+            };
+            print_offline(Ok(text), "probe")
+        }
+        Err(error) => {
+            if options.json {
+                let value = serde_json::json!({
+                    "probe_schema_version": 1,
+                    "status": "fail",
+                    "stage": error.stage(),
+                    "message": error.to_string(),
+                });
+                let status = print_offline(Ok(format!("{value}\n")), "probe");
+                if status != ExitCode::SUCCESS {
+                    return status;
+                }
+            } else {
+                eprintln!("FAIL [{}]: {error}.", error.stage());
+            }
+            if error.stage() == "input" {
+                ExitCode::from(2)
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+    }
 }

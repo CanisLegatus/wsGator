@@ -1,0 +1,12 @@
+{
+  "window_ms": 1000,
+  "max_errors": 1,
+  "max_latency_ms": 50,
+  "min_observations": 10,
+  "consecutive_healthy_windows": 2,
+  "windows": [
+    {"offset_ms": 0, "observations": 10, "errors": 2, "latency_ms": 40},
+    {"offset_ms": 1000, "observations": 10, "errors": 1, "latency_ms": 50},
+    {"offset_ms": 2000, "observations": 10, "errors": 0, "latency_ms": 45}
+  ]
+}

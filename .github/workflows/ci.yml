@@ -40,10 +40,29 @@ jobs:
         with:
           toolchain: '1.88.0'
       - run: cargo test --workspace --locked
+  container:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [docker, podman]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Podman if missing
+        if: matrix.engine == 'podman'
+        run: |
+          if ! command -v podman >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y podman
+          fi
+      - name: Build and verify diagnostic image
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: bash scripts/container_smoke.sh "$ENGINE"
   publish-prerelease:
-    name: Publish v0.7.0-rc.1 prerelease
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.7.0-rc.1' && github.repository == 'CanisLegatus/wsGator'
-    needs: [test, msrv]
+    name: Publish v0.8.0-rc.1 prerelease
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.8.0-rc.1' && github.repository == 'CanisLegatus/wsGator'
+    needs: [test, msrv, container]
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -56,8 +75,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=v0.7.0-rc.1
-          grep -Fx 'version = "0.7.0-rc.1"' wsgator/Cargo.toml
+          tag=v0.8.0-rc.1
+          grep -Fx 'version = "0.8.0-rc.1"' wsgator/Cargo.toml
           existing="$(git ls-remote origin "refs/tags/$tag")"
           if [[ -n "$existing" ]]; then
             echo "Tag already exists; refusing to replace it."

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Build the same reduced diagnostic image on Docker and Podman.
+set -euo pipefail
+engine="${1:?pass docker or podman}"
+case "$engine" in docker|podman) ;; *) exit 2 ;; esac
+image=wsgator-diagnostics:test
+"$engine" build -f Containerfile -t "$image" .
+run=("$engine" run --rm --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges)
+"${run[@]}" "$image" lab --json | python3 -c 'import json,sys;r=json.load(sys.stdin);assert r["scope"]=="built-in-loopback-only" and r["result"]=="pass"'
+"${run[@]}" -v "$PWD/docs/examples:/reports:ro" "$image" check /reports/reference-report.json --max-errors 0
+"${run[@]}" -v "$PWD/docs/examples:/reports:ro" "$image" recovery /reports/recovery-observations.json --json | python3 -c 'import json,sys; assert json.load(sys.stdin)=={"status":"recovered", "confirmed_at_ms":3000}'
+if "${run[@]}" "$image" silent; then
+  echo "diagnostic image unexpectedly exposed a load command" >&2
+  exit 1
+else
+  rc=$?
+  [[ "$rc" == 2 ]] || exit "$rc"
+fi
+if "${run[@]}" "$image" probe --url ws://example.invalid; then
+  echo "diagnostic probe accepted non-loopback plaintext" >&2
+  exit 1
+else
+  rc=$?
+  [[ "$rc" == 2 ]] || exit "$rc"
+fi
+echo "$engine diagnostic image: build, isolation, loopback and read-only reports passed."

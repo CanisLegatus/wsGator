@@ -7,11 +7,12 @@ passing means. Changing one does not automatically cover another.
 | Dimension | Present | Useful next coverage |
 | --- | --- | --- |
 | Idle connections | `silent` holds sockets and handles control traffic | Compare idle connection accounting with the local fixture's observed count |
-| Transport heartbeat | `ping-pong` matches Pong and reports RTT | Controlled slow/missing responses in the local fixture; separate deadline failures from latency |
+| Transport heartbeat | `ping-pong` reports RTT; `probe` checks one authorized service with verified TLS and one Pong | Controlled slow/missing responses in the local fixture; separate deadline failures from latency |
 | Application messages | Paced text or binary sender; incoming traffic is counted | Add a bounded correctness check that understands replies; never infer business success from delivery counts |
 | Application contract | `lab` checks a fixed local subscription and expected event | Deterministic local fixtures for malformed acknowledgement, wrong event, timeout and orderly close |
 | Profile shape | Flat, linear ramp, increasing steps; graceful drain is reported separately | Assess falling-step and quiet recovery semantics against controlled local/synthetic cases, without raising traffic limits |
 | Session outcome | TLS validation, subprotocol, timeouts, early close, cancellation and exit codes | Make incomplete runs visibly distinct from genuine server failures; link each case to a fixture |
+| Recovery evidence | `recovery` verifies consecutive healthy windows in a saved time series | Use comparable measurements; an unobserved window breaks the streak |
 | Regression | `check`, `digest` and `inspect` on saved reports | Show coverage, sample counts and baseline comparability together; compare heartbeat and application data separately |
 
 ## Release-order decisions

@@ -1,0 +1,8 @@
+**
+!Cargo.toml
+!Cargo.lock
+!README.md
+!wsgator/
+!wsgator/**
+!ws-mini-server/
+!ws-mini-server/**

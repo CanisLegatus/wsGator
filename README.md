@@ -45,6 +45,50 @@ Alternatively, run from the repository:
 cargo run --release -- silent --url ws://127.0.0.1:9001 -c 100 -d 30s
 ```
 
+## Check an authorized service from outside
+
+```sh
+wsgator probe --url wss://your-service.example/ws
+wsgator probe --url wss://your-service.example/ws --json
+```
+
+Replace the example with a service that you own or have explicit permission
+to check. This is a reachability check, not a workload: one connection,
+verified TLS and hostname, one WebSocket Upgrade, one matching Ping/Pong,
+then a Close frame. There is one shared five-second deadline, no redirects,
+no retries and no application messages. The result shows TCP, TLS, Upgrade
+and Pong separately; on failure it names the stage, without printing the
+URL or the server's response.
+
+The probe does not supply credentials or use query parameters. It is not a
+business health check and does not prove that the service can handle load.
+A plaintext `ws://` URL is accepted only for a literal loopback IP. Exit 0
+means a matching Pong was received and Close was sent; exit 1 means a stage
+failed; exit 2 means invalid input.
+
+## Docker and Podman
+
+The diagnostic image includes saved reports, the terminal inspector, the
+built-in loopback lab and the one-connection probe. It does not contain
+the load-generation command path. Use the normal native binary for
+authorized load testing.
+
+```sh
+docker build -f Containerfile -t wsgator-diagnostics .
+docker run --rm --network=none wsgator-diagnostics lab
+docker run --rm -it --network=none \
+  -v "$PWD/docs/examples:/reports:ro" wsgator-diagnostics \
+  inspect /reports/regression-report.json --baseline /reports/reference-report.json
+```
+
+The same commands work with `podman` in place of `docker`. The image runs
+as an unprivileged user and the example report mount is read-only. Use
+`--network=none` for offline commands. For the one-connection check of
+your authorized service, leave normal container networking enabled and run
+`probe --url wss://your-service.example/ws` instead. On a
+host with SELinux, use a dedicated sample directory and add `:Z` to that
+mount if its policy requires relabeling.
+
 ## Check an application contract locally
 
 ```sh
@@ -243,6 +287,19 @@ checks, the two reports must use matching Ping/Pong schedules, requested
 connection counts, durations, intervals and timeouts. The baseline p95 must
 be positive. Choose a baseline with enough samples to be meaningful. The
 command intentionally does not print the report's target.
+
+### Verify recovery from saved observations
+
+```sh
+wsgator recovery docs/examples/recovery-observations.json --json
+```
+
+This offline command only analyzes a saved time series. It reports the end
+of the first streak of consecutive healthy windows after an event. A
+missing window breaks a streak, insufficient observations never count as
+healthy, and out-of-order data is invalid. The example uses synthetic
+samples and confirms recovery at 3000 ms. Exit codes: `0` confirmed,
+`1` not observed, `2` invalid input.
 
 ### Find runs in a local report directory
 

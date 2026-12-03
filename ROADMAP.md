@@ -37,6 +37,15 @@ behaviors, workload shapes, assertions, and the next gaps worth closing.
   bounds and a clear cancellation path. Keep transport extensions out of the
   release until this one path is reliable.
 
+## 0.8: field diagnostics and safe packaging
+
+- A one-connection probe of an authorized TLS WebSocket endpoint. It reports
+  DNS/TCP/TLS/Upgrade/Pong failures discretely, without becoming a load runner.
+- One restricted Containerfile tested with Docker and Podman, suitable for
+  offline reports or one explicitly authorized diagnostic probe.
+- Recovery evidence from already measured windows. Missing data is not
+  successful data, and the analyzer cannot create or send traffic.
+
 ## Beyond WebSocket
 
 - Explore a common report model using **offline** SSE and gRPC sample
