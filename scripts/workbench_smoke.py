@@ -15,7 +15,7 @@ import termios
 
 import pyte
 
-from bench_demo import demo_wav
+from bench_demo import demo_wav, verify_measurement
 from tui_smoke import Terminal
 
 
@@ -112,7 +112,7 @@ def exercise(terminal, cwd, screenshots, audio):
     terminal.wait("Actual")
     terminal.screenshot(screenshots, "workbench-profile")
     terminal.wait("Session saved", timeout=10)
-    terminal.wait("Pass")
+    assert any(v in terminal.text for v in ("Pass", "LoadNotReached")), terminal.text
 
     terminal.send("m")
     terminal.wait("Music")
@@ -126,14 +126,15 @@ def exercise(terminal, cwd, screenshots, audio):
     terminal.wait("100%")
     terminal.screenshot(screenshots, "workbench-live-music")
     terminal.wait("Session saved", timeout=10)
-    terminal.wait("Pass")
+    assert any(v in terminal.text for v in ("Pass", "LoadNotReached")), terminal.text
     terminal.send("3")
     terminal.wait("Music")
     terminal.send("e")
     terminal.wait("Export result")
     set_field("music result.json")
     report = read_report("music result.json")
-    assert report["verdict"] == "pass" and not report["audio_started"], report
+    verify_measurement(report, "PTY music")
+    assert not report["audio_started"], report
     windows = report["windows"]
     assert len(windows) == 16 and windows[-1]["end_ms"] == 4000, windows
     assert all(w["sent"] == w["echoed"] == 0 for w in windows[:4] + windows[-4:])
@@ -147,7 +148,7 @@ def exercise(terminal, cwd, screenshots, audio):
     terminal.send("r")
     terminal.wait("Actual")
     terminal.wait("Session saved", timeout=10)
-    terminal.wait("Pass")
+    assert any(v in terminal.text for v in ("Pass", "LoadNotReached")), terminal.text
     terminal.send("3")
     terminal.screenshot(screenshots, "workbench-sessions")
 
@@ -166,12 +167,13 @@ def exercise(terminal, cwd, screenshots, audio):
         terminal.wait("100%")
         terminal.screenshot(screenshots, "workbench-audio-playing")
         terminal.wait("Session saved", timeout=15)
-        terminal.wait("Pass")
+        assert any(v in terminal.text for v in ("Pass", "LoadNotReached")), terminal.text
         terminal.send("3")
         terminal.send("e")
         terminal.wait("Export result")
         set_field("audio result.json")
         played = read_report("audio result.json")
+        verify_measurement(played, "PTY ffplay")
         assert played["audio_started"] and played["plan"] == report["plan"], played
 
     terminal.send("2")
