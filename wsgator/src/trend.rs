@@ -60,6 +60,8 @@ struct SavedReport {
     interrupted: bool,
     attempted: u64,
     connected: u64,
+    #[serde(default)]
+    missed_send_slots: u64,
     errors: BTreeMap<String, u64>,
     ping_rtt: Option<Latency>,
     #[serde(flatten)]
@@ -94,7 +96,7 @@ struct Latency {
 
 impl SavedReport {
     fn decode(bytes: &[u8], index: usize) -> Result<Self, String> {
-        let report: Self = serde_json::from_slice(bytes)
+        let mut report: Self = serde_json::from_slice(bytes)
             .map_err(|_| format!("run {index}: invalid report JSON or fields"))?;
         if report.schema_version != 1 {
             return Err(format!("run {index}: expected report schema_version 1"));
@@ -105,6 +107,13 @@ impl SavedReport {
         {
             return Err(format!("run {index}: invalid report metrics"));
         }
+        let mut url = url::Url::parse(&report.settings.target)
+            .map_err(|_| format!("run {index}: invalid endpoint"))?;
+        url.set_query(None);
+        url.set_fragment(None);
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
+        report.settings.target = url.to_string();
         Ok(report)
     }
 
@@ -122,7 +131,9 @@ impl SavedReport {
             RunStatus::Interrupted
         } else if error_count > 0 {
             RunStatus::Errors
-        } else if self.connected < u64::from(settings.requested_connections) {
+        } else if self.missed_send_slots > 0
+            || self.connected < u64::from(settings.requested_connections)
+        {
             RunStatus::Incomplete
         } else {
             RunStatus::Complete

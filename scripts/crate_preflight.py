@@ -23,6 +23,8 @@ README.md
 LICENSE
 src/archive.rs
 src/archive_view.rs
+src/bench.rs
+src/bench/audio.rs
 src/check.rs
 src/config.rs
 src/contract_demo.rs

@@ -1,4 +1,4 @@
-"""Package a tested no-load wsGator diagnostic binary for GitHub Releases."""
+"""Package a tested diagnostic binary without external load generation."""
 import argparse
 import hashlib
 import json
@@ -8,11 +8,14 @@ import re
 import subprocess
 import zipfile
 
+from bench_demo import demo_wav
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--binary", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?", args.version):
         parser.error("invalid version")
@@ -23,7 +26,7 @@ def main():
     if system == "darwin":
         system = "macos"
     program = "wsgator.exe" if system == "windows" else "wsgator"
-    binary = Path("target/release") / program
+    binary = (args.binary or Path("target/release") / program).resolve()
     version = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=5, check=True)
     if version.stdout.strip() != f"wsgator {args.version}":
         parser.error("binary version does not match the archive")
@@ -40,17 +43,21 @@ def main():
     with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED) as z:
         z.write(binary, program)
         z.write("LICENSE", "LICENSE")
+        z.writestr("bass-demo.wav", demo_wav())
         z.writestr(
             "README.txt",
             f"wsGator diagnostics {args.version}\n"
             "This build includes check, metrics, digest, inspect, browse, catalog, recovery, lab, probe, sse, grpc and trend.\n"
-            "It does not include load generation. Only probe your own service or one whose operator authorized the check.\n"
+            "No external load generator. Bench uses one fixed local echo socket, with no destination setting.\n"
+            "Music demo: wsgator bench music bass-demo.wav --no-audio\n"
+            "For playback install FFmpeg with ffplay, then omit --no-audio.\n"
+            "Only probe a service with its operator authorization.\n"
             "Start with wsgator --help or the local demo: wsgator lab\n"
             "Source and documentation: https://github.com/CanisLegatus/wsGator\n",
         )
     with zipfile.ZipFile(output) as z:
         assert z.testzip() is None
-        assert z.namelist() == [program, "LICENSE", "README.txt"]
+        assert z.namelist() == [program, "LICENSE", "bass-demo.wav", "README.txt"]
     with output.open("rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
     output.with_suffix(".zip.sha256").write_text(f"{digest}  {output.name}\n", encoding="ascii")

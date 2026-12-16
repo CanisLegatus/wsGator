@@ -205,7 +205,7 @@ impl State {
             Ok(report) => {
                 self.phase = if report.interrupted {
                     Phase::Stopped
-                } else if report.has_errors() {
+                } else if report.has_errors() || report.missed_planned_load() {
                     Phase::Failed
                 } else {
                     Phase::Complete
@@ -219,6 +219,15 @@ impl State {
                     ),
                     report.has_errors(),
                 );
+                if report.missed_planned_load() && !report.interrupted {
+                    self.log(
+                        format!(
+                            "Planned load not reached: {} missed slots",
+                            report.missed_send_slots
+                        ),
+                        true,
+                    );
+                }
                 let report = Arc::new(report);
                 if let Some(config) = self.active_config.clone() {
                     if self.history.len() == 20 {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0
+
+- Built-in loopback benchmark profiles: flat, ramps and steps in both directions, peak recovery, wave, log, exp, soak and an intentional reconnect.
+- Bass-only WAV mode with a live terminal chart, local playback via ffplay, reusable JSON rate plans and an original demo WAV in diagnostic archives.
+- Report planned load not reached separately from transport errors, and tighten baseline compatibility using recorded settings.
+- Break flat connection admission into cancellation-responsive batches.
+
 ## 0.17.0
 
 - Export existing offline trend gates as JUnit XML with `wsgator trend --junit`.

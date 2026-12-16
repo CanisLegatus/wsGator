@@ -1,5 +1,6 @@
 mod archive;
 mod archive_view;
+mod bench;
 mod check;
 mod contract_demo;
 mod digest;
@@ -249,6 +250,7 @@ fn with_diagnostic_commands(root: Command) -> Command {
         .subcommand(Command::new("digest").about("Summarize a saved JSON report in Markdown"))
         .subcommand(Command::new("inspect").about("Open saved reports in the terminal inspector"))
         .subcommand(Command::new("lab").about("Run a fixed demo on a built-in local fixture"))
+        .subcommand(Command::new("bench").about("Run bounded loopback profiles and music"))
         .subcommand(Command::new("catalog").about("List saved reports in a local directory"))
         .subcommand(Command::new("browse").about("Choose saved reports in the terminal"))
         .subcommand(Command::new("sse").about("Summarize a saved SSE capture"))
@@ -285,6 +287,7 @@ async fn main() -> ExitCode {
             };
         }
         Some("lab") => return run_lab(direct_args("lab")).await,
+        Some("bench") => return direct_args::<bench::Bench>("bench").execute().await,
         Some("catalog") => return catalog(direct_args("catalog")),
         Some("browse") => return browse(direct_args("browse")).await,
         Some("sse") => return sse(direct_args("sse")),
@@ -330,7 +333,7 @@ async fn full_cli(no_arguments: bool) -> ExitCode {
         return interactive(args.get_flag("no-profile"), Some(&matches)).await;
     }
     if let Some(
-        name @ ("check" | "metrics" | "digest" | "inspect" | "lab" | "catalog" | "browse"
+        name @ ("check" | "metrics" | "digest" | "inspect" | "lab" | "bench" | "catalog" | "browse"
         | "recovery" | "probe"),
     ) = matches.subcommand_name()
     {
@@ -384,7 +387,7 @@ async fn full_cli(no_arguments: bool) -> ExitCode {
     }
     if report.interrupted {
         ExitCode::from(130)
-    } else if report.has_errors() {
+    } else if report.has_errors() || report.missed_planned_load() {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS

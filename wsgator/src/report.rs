@@ -234,6 +234,9 @@ impl Report {
     pub fn has_errors(&self) -> bool {
         !self.errors.is_empty()
     }
+    pub fn missed_planned_load(&self) -> bool {
+        self.missed_send_slots > 0
+    }
     pub fn summary(&self) -> String {
         let mut s = format!(
             "wsGator {} — {}\nConnected: {}/{} | peak: {} | active at end: {}\nLoad: {:.3}s | total with shutdown: {:.3}s{}\nMessages: {} sent / {} received | payload bytes: {} sent / {} received\nThroughput: {:.1} sent/s / {:.1} received/s\nHeartbeat: {} Ping sent / {} Pong received | {} server Ping answered\n",

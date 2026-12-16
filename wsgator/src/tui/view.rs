@@ -1030,19 +1030,23 @@ fn sessions(frame: &mut Frame, app: &State, area: Rect) {
             "STOPPED"
         } else if r.has_errors() {
             "ERRORS"
+        } else if r.missed_planned_load() {
+            "UNMET LOAD"
         } else {
             "COMPLETE"
         };
         Row::new(vec![
             Cell::from(format!("#{:03}", session.id)),
             Cell::from(r.behavior.clone()),
-            Cell::from(status).style(Style::default().fg(if r.has_errors() {
-                RED
-            } else if r.interrupted {
-                AMBER
-            } else {
-                GREEN
-            })),
+            Cell::from(status).style(Style::default().fg(
+                if r.has_errors() || r.missed_planned_load() {
+                    RED
+                } else if r.interrupted {
+                    AMBER
+                } else {
+                    GREEN
+                },
+            )),
             Cell::from(format!("{}/{}", r.connected, r.requested_connections)),
             Cell::from(count(r.messages_sent)),
             Cell::from(count(r.errors.values().sum())),
