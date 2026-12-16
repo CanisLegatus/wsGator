@@ -7,7 +7,9 @@ import json
 import os
 from pathlib import Path
 import pty
+import signal
 import subprocess
+import sys
 import tempfile
 import termios
 
@@ -15,6 +17,23 @@ import pyte
 
 from bench_demo import demo_wav
 from tui_smoke import Terminal
+
+
+# Darwin revokes the slave PTY when its controlling session leader exits.
+# Observe settings while a small parent still owns the same PTY after wsGator
+# exits. This checks actual restoration, rather than relying on a closed tty.
+PTY_OWNER = r"""
+import subprocess
+import sys
+import termios
+
+before = termios.tcgetattr(0)
+exit_code = subprocess.call([sys.argv[1]])
+after = termios.tcgetattr(0)
+restored = before == after
+print(f"WSGATOR_PTY_RESTORED={int(restored)}", flush=True)
+sys.exit(exit_code if exit_code else (0 if restored else 3))
+"""
 
 
 class WorkbenchTerminal(Terminal):
@@ -31,12 +50,20 @@ class WorkbenchTerminal(Terminal):
         env.pop("NO_COLOR", None)
         env.setdefault("SDL_AUDIODRIVER", "dummy")
         self.process = subprocess.Popen(
-            [str(binary.resolve())], cwd=directory, env=env,
+            [sys.executable, "-c", PTY_OWNER, str(binary.resolve())], cwd=directory, env=env,
             stdin=self.slave, stdout=self.slave, stderr=self.slave,
             start_new_session=True,
             preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
         )
 
+
+    def close(self):
+        if self.process.poll() is None:
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        super().close()
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -169,7 +196,9 @@ def exercise(terminal, cwd, screenshots, audio):
     terminal.send("q")
     terminal.process.wait(timeout=5)
     assert terminal.process.returncode == 0
-    assert termios.tcgetattr(terminal.slave) == terminal.original
+    terminal.pump()
+    assert b"WSGATOR_PTY_RESTORED=1" in terminal.raw
+    assert b"\x1b[?1049l" in terminal.raw
     print("Workbench PTY: default launch, profile, bass/silence, report and plan export, "
           "replay, interruption, tabs, compact viewport and terminal restoration passed.")
 
