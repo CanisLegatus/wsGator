@@ -8,13 +8,16 @@ use tokio::{
 
 const MAX_WAV: usize = 24 * 1024 * 1024;
 
-pub(super) fn read_wav(path: &Path) -> Result<(Plan, Vec<u8>), String> {
+pub(super) fn read_wav(
+    path: &Path,
+    stop: &tokio_util::sync::CancellationToken,
+) -> Result<(Plan, Vec<u8>), String> {
     let bytes = read_local(path, MAX_WAV)?;
-    let plan = analyze(&bytes)?;
+    let plan = analyze(&bytes, stop)?;
     Ok((plan, bytes))
 }
 
-fn analyze(bytes: &[u8]) -> Result<Plan, String> {
+fn analyze(bytes: &[u8], stop: &tokio_util::sync::CancellationToken) -> Result<Plan, String> {
     let invalid = || "expected mono/stereo 16-bit PCM WAV, 8–48 kHz, 0.25–120 seconds".to_string();
     let rd16 = |data: &[u8], i| data.get(i..i + 2).map(|p| u16::from_le_bytes([p[0], p[1]]));
     let rd32 = |data: &[u8], i| {
@@ -83,6 +86,9 @@ fn analyze(bytes: &[u8]) -> Result<Plan, String> {
         .collect();
     let mut levels = Vec::with_capacity(bins);
     for window in 0..bins {
+        if stop.is_cancelled() {
+            return Err("interrupted".into());
+        }
         let first = window * rate / 4;
         let raw = &data[first * frame..(first + samples_per_window) * frame];
         let mut bass = 0.0;

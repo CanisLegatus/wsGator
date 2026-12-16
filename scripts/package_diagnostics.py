@@ -52,7 +52,7 @@ def main():
             "Music demo: wsgator bench music bass-demo.wav --no-audio\n"
             "For playback install FFmpeg with ffplay, then omit --no-audio.\n"
             "Only probe a service with its operator authorization.\n"
-            "Start with wsgator --help or the local demo: wsgator lab\n"
+            "Run wsgator in a terminal for Bench, Tools and Sessions, or wsgator --help for CLI.\n"
             "Source and documentation: https://github.com/CanisLegatus/wsGator\n",
         )
     with zipfile.ZipFile(output) as z:

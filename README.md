@@ -43,6 +43,28 @@ The workspace includes a persistent Ratatui + Crossterm interface, a single-mach
 
 All modes support `ws://`, verified `wss://`, custom HTTP headers, a WebSocket subprotocol, bounded shutdown, terminal summaries, and JSON reports. Each client owns its connection until shutdown completes; there are no detached reader or writer tasks.
 
+## Unified terminal Workbench
+
+Run `wsgator` in a terminal (or `wsgator tui`). No CLI subcommands are needed for
+the interactive experience. Run `wsgator --help` for scriptable equivalents.
+
+| View | What it does |
+| --- | --- |
+| **1 · Bench** | Pick any of the nine profiles or choose Music/Replay. Edit duration, browse a local WAV or JSON plan, and watch bass, plan and measured message rate update live. |
+| **2 · Tools** | Inspect, browse/catalog, contract lab, policy checks, Prometheus metrics, Markdown digest, trend/regression gates, recovery, SSE/gRPC inspection, and the explicitly authorized one-connection probe. |
+| **3 · Sessions** | Review results, export without overwriting an existing file, save a plan, or replay a benchmark directly without its original recording. |
+
+Use **Tab** to focus, **Enter** to edit/select, **m** to change mode, **g** for the
+tool list, **b** to browse the matching local files, **s** to start and **x** to
+stop. The main buttons and tabs can also be clicked. Navigate Sessions with the
+arrow keys and scroll the result with Page Up/Page Down. The recording never
+becomes a payload; the bench sends only a bounded echo to its own loopback
+fixture. The diagnostic build does not provide external load generation.
+
+Only the full source build has **d · Native deck**, which opens the original
+authorized native load controls and returns to Workbench on quit. Launch that
+deck directly with `wsgator tui --classic` (or any of its existing options).
+
 ## Local benchmark and music demo
 
 The downloadable diagnostics build includes the built-in bench. The bench connects
@@ -305,16 +327,18 @@ observations, not a benchmark, and the lab JSON is separate from load report
 schema v1. See the [coverage matrix](docs/test-coverage-matrix.md) for what the
 modes and profiles do and do not verify.
 
-## Interactive control deck
+## Native load control deck (full source build)
+
+Choose **`d`** in Workbench to enter the native deck, or start it directly:
 
 ```sh
 cd wsGator
-cargo run --release
+cargo run --release -- tui --classic
 # Or, after installation:
-wsgator
+wsgator tui --classic
 ```
 
-The application stays open after each mission. Press **`d`** for a local demo: wsGator starts an owned loopback echo server and sends real WebSocket traffic through it. No second terminal or external service is needed. Demo settings do not replace your saved profile.
+The native deck stays open after each mission. Press **`d`** inside it for a local demo: wsGator starts an owned loopback echo server and sends real WebSocket traffic through it. No second terminal or external service is needed. Demo settings do not replace your saved profile.
 
 ![wsGator live control deck](docs/assets/tui-telemetry.png)
 

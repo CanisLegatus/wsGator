@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0
+
+- A common Workbench starts from the terminal in both the diagnostic and source builds.
+- Run all nine local profiles, browse for WAV files or saved plans, watch live bass/target/actual graphs, stop a run, and replay or export from Sessions.
+- Eleven diagnostic operations run in the same terminal interface. The full source build can open the existing native control deck from the Workbench.
+- Add PTY and Windows ConPTY smoke tests. Preserve headless commands and the diagnostic package's external-load restriction.
+
 ## 0.18.0
 
 - Built-in loopback benchmark profiles: flat, ramps and steps in both directions, peak recovery, wave, log, exp, soak and an intentional reconnect.

@@ -1,4 +1,6 @@
 //! This fixture always owns both endpoints. No external address, scripts, or payload input.
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 mod audio;
 
 use clap::{Parser, Subcommand, ValueEnum};
@@ -27,7 +29,7 @@ type Socket = WebSocketStream<TcpStream>;
 #[command(about = "Run a bounded benchmark on the built-in loopback fixture")]
 pub(super) struct Bench {
     #[command(subcommand)]
-    mode: Mode,
+    mode: Input,
     /// Write the report to stdout as JSON (chart remains on stderr)
     #[arg(long, global = true)]
     json: bool,
@@ -40,7 +42,7 @@ pub(super) struct Bench {
 }
 
 #[derive(Debug, Subcommand)]
-enum Mode {
+pub(crate) enum Input {
     /// Run a built-in rate profile
     Profile {
         #[arg(value_enum)]
@@ -58,10 +60,12 @@ enum Mode {
     },
     /// Repeat a saved local plan without playing audio
     Replay { plan: PathBuf },
+    #[command(skip)]
+    Prepared { plan: Plan },
 }
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
-enum Shape {
+pub(crate) enum Shape {
     Flat,
     Ramp,
     Steps,
@@ -75,7 +79,7 @@ enum Shape {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Plan {
+pub(crate) struct Plan {
     version: u8,
     window_ms: u64,
     target_msg_per_sec: Vec<u8>,
@@ -154,7 +158,7 @@ impl Plan {
 
 #[derive(Debug, Copy, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Verdict {
+pub(crate) enum Verdict {
     Pass,
     LoadNotReached,
     FixtureError,
@@ -162,43 +166,79 @@ enum Verdict {
     PlaybackError,
 }
 
-#[derive(Default, Debug, Serialize)]
-struct Sample {
-    end_ms: u64,
-    target_msg_per_sec: u8,
-    scheduled: u32,
-    sent: u32,
-    echoed: u32,
-    missed: u32,
-    mean_rtt_ms: Option<f64>,
-    complete: bool,
+#[derive(Clone, Default, Debug, Serialize)]
+pub(crate) struct Sample {
+    pub(crate) end_ms: u64,
+    pub(crate) target_msg_per_sec: u8,
+    pub(crate) scheduled: u32,
+    pub(crate) sent: u32,
+    pub(crate) echoed: u32,
+    pub(crate) missed: u32,
+    pub(crate) mean_rtt_ms: Option<f64>,
+    pub(crate) complete: bool,
 }
 
 #[derive(Debug, Serialize)]
-struct Drift {
-    early_mean_rtt_ms: f64,
-    late_mean_rtt_ms: f64,
-    delta_ms: f64,
-    early_echo_msg_per_sec: f64,
-    late_echo_msg_per_sec: f64,
+pub(crate) struct Drift {
+    pub(crate) early_mean_rtt_ms: f64,
+    pub(crate) late_mean_rtt_ms: f64,
+    pub(crate) delta_ms: f64,
+    pub(crate) early_echo_msg_per_sec: f64,
+    pub(crate) late_echo_msg_per_sec: f64,
 }
 
 #[derive(Debug, Serialize)]
-struct Report {
-    schema_version: u8,
-    scope: &'static str,
-    verdict: Verdict,
-    audio_started: bool,
-    missed: u64,
-    recovery_confirmed_at_ms: Option<u64>,
-    fixture_drop_observed: bool,
-    reconnected_at_ms: Option<u64>,
-    reconnect_elapsed_ms: Option<u64>,
-    fixture_errors: u32,
-    completed_windows: usize,
-    drift: Option<Drift>,
+pub(crate) struct Report {
+    pub(crate) schema_version: u8,
+    pub(crate) scope: &'static str,
+    pub(crate) verdict: Verdict,
+    pub(crate) audio_started: bool,
+    pub(crate) missed: u64,
+    pub(crate) recovery_confirmed_at_ms: Option<u64>,
+    pub(crate) fixture_drop_observed: bool,
+    pub(crate) reconnected_at_ms: Option<u64>,
+    pub(crate) reconnect_elapsed_ms: Option<u64>,
+    pub(crate) fixture_errors: u32,
+    pub(crate) completed_windows: usize,
+    pub(crate) drift: Option<Drift>,
     plan: Plan,
-    windows: Vec<Sample>,
+    pub(crate) windows: Vec<Sample>,
+}
+
+/// Latest window and elapsed time on the same timeline as paced traffic.
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Update {
+    pub(crate) elapsed_ms: u64,
+    pub(crate) duration_ms: u64,
+    pub(crate) sample: Option<Sample>,
+    pub(crate) bass_percent: Option<u8>,
+    pub(crate) audio_started: bool,
+}
+
+impl Report {
+    pub(crate) fn replay_input(&self) -> Input {
+        Input::Prepared {
+            plan: self.plan.clone(),
+        }
+    }
+    pub(crate) fn save_plan(&self, path: &std::path::Path) -> Result<(), String> {
+        save_plan(&self.plan, path)
+    }
+
+    pub(crate) fn bass_levels(&self) -> Option<&[u8]> {
+        self.plan.bass_percent.as_deref()
+    }
+}
+
+fn save_plan(plan: &Plan, path: &std::path::Path) -> Result<(), String> {
+    use std::io::Write;
+    let bytes = serde_json::to_vec_pretty(plan).map_err(|e| e.to_string())?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(&bytes))
+        .map_err(|e| format!("cannot write new replay file: {e}"))
 }
 
 fn read_local(path: &std::path::Path, cap: usize) -> Result<Vec<u8>, String> {
@@ -229,6 +269,10 @@ struct Fixture {
 
 impl Fixture {
     async fn start() -> Result<Self, String> {
+        Self::with_first_echo_delay(Duration::ZERO).await
+    }
+
+    async fn with_first_echo_delay(first_delay: Duration) -> Result<Self, String> {
         let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
             .await
             .map_err(|e| e.to_string())?;
@@ -244,6 +288,7 @@ impl Fixture {
                 let Ok(Ok(mut socket)) = timeout(IO, accept_async(stream)).await else {
                     continue;
                 };
+                let mut first_delay = first_delay;
                 while let Some(Ok(message)) = socket.next().await {
                     match message {
                         Message::Binary(b) if b.as_ref() == [0] => {
@@ -251,6 +296,9 @@ impl Fixture {
                             break;
                         }
                         Message::Binary(b) if b.len() == 4 => {
+                            if !first_delay.is_zero() {
+                                tokio::time::sleep(std::mem::take(&mut first_delay)).await;
+                            }
                             if !matches!(
                                 timeout(IO, socket.send(Message::Binary(b))).await,
                                 Ok(Ok(()))
@@ -282,21 +330,52 @@ impl Drop for Fixture {
     }
 }
 
-async fn echo(socket: &mut Socket, token: u32, sent: &mut bool) -> Result<f64, ()> {
+#[derive(Debug)]
+enum Echo {
+    Confirmed(f64),
+    MissedSend,
+    FixtureFault,
+}
+
+async fn echo(socket: &mut Socket, token: u32, expires: Instant, sent: &mut bool) -> Echo {
     let bytes = token.to_le_bytes();
     let at = Instant::now();
-    socket
-        .send(Message::Binary(bytes.to_vec().into()))
+    if at >= expires {
+        return Echo::MissedSend;
+    }
+    match tokio::time::timeout_at(expires, socket.send(Message::Binary(bytes.to_vec().into())))
         .await
-        .map_err(|_| ())?;
-    *sent = true;
-    match socket.next().await {
-        Some(Ok(Message::Binary(b))) if b.as_ref() == bytes => {
-            Ok(at.elapsed().as_secs_f64() * 1000.0)
+    {
+        Ok(Ok(())) => *sent = true,
+        Ok(Err(_)) => return Echo::FixtureFault,
+        Err(_) => return Echo::MissedSend,
+    }
+    // Read within the ordinary bounded fixture I/O deadline, not the end of
+    // this write slot. Slow echoes can make later slots expire; they never
+    // cause catch-up sends. Ignore an older echo after an earlier read timed out.
+    let response = timeout(IO, async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Binary(b))) if b.len() == 4 => {
+                    let got = u32::from_le_bytes(b.as_ref().try_into().unwrap());
+                    if got == token {
+                        return Some(at.elapsed().as_secs_f64() * 1000.0);
+                    }
+                    if got > token {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }
         }
-        _ => Err(()),
+    })
+    .await;
+    match response {
+        Ok(Some(rtt)) => Echo::Confirmed(rtt),
+        _ => Echo::FixtureFault,
     }
 }
+
 async fn force_drop(socket: &mut Socket) -> Result<(), ()> {
     socket
         .send(Message::Binary(vec![0].into()))
@@ -328,8 +407,10 @@ async fn run_plan(
     mut socket: Socket,
     start: Instant,
     audio_started: bool,
-    quiet: bool,
+    stop: &CancellationToken,
+    output: (bool, Option<&watch::Sender<Update>>),
 ) -> Report {
+    let (quiet, updates) = output;
     let mut r = Report {
         schema_version: 1,
         scope: "built-in-loopback-only",
@@ -346,7 +427,14 @@ async fn run_plan(
         plan,
         windows: Vec::new(),
     };
-    let mut cancel = std::pin::pin!(tokio::signal::ctrl_c());
+    let duration_ms = r.plan.target_msg_per_sec.len() as u64 * MS;
+    if let Some(tx) = updates {
+        tx.send_replace(Update {
+            duration_ms,
+            audio_started,
+            ..Update::default()
+        });
+    }
     let mut healthy = 0;
     let mut fractional = 0;
     let mut token = 0;
@@ -368,7 +456,7 @@ async fn run_plan(
             ($future:expr) => {
                 tokio::select! {
                     biased;
-                    _ = &mut cancel => { r.verdict = Verdict::Interrupted; r.windows.push(w); break 'run; }
+                    _ = stop.cancelled() => { r.verdict = Verdict::Interrupted; r.windows.push(w); break 'run; }
                     result = $future => result,
                 }
             };
@@ -414,28 +502,23 @@ async fn run_plan(
             let mut sent = false;
             let outcome = tokio::select! {
                 biased;
-                _ = &mut cancel => {
+                _ = stop.cancelled() => {
                     r.verdict = Verdict::Interrupted;
                     w.sent += u32::from(sent);
                     r.windows.push(w);
                     break 'run;
                 }
-                result = timeout(expires.saturating_duration_since(Instant::now()), echo(&mut socket, token, &mut sent)) => result,
+                result = echo(&mut socket, token, expires, &mut sent) => result,
             };
             token += 1;
             w.sent += u32::from(sent);
             match outcome {
-                Ok(Ok(t)) => {
+                Echo::Confirmed(t) => {
                     w.echoed += 1;
                     rtt += t;
                 }
-                Ok(Err(())) => {
-                    r.fixture_errors += 1;
-                }
-                Err(_) if sent => {
-                    r.fixture_errors += 1;
-                }
-                Err(_) => {}
+                Echo::FixtureFault => r.fixture_errors += 1,
+                Echo::MissedSend => {}
             }
         }
         select_cancel!(sleep_until(ends));
@@ -458,6 +541,15 @@ async fn run_plan(
         }
         if !quiet {
             live(&w, r.plan.bass_percent.as_ref().map(|b| b[i]));
+        }
+        if let Some(tx) = updates {
+            tx.send_replace(Update {
+                elapsed_ms: w.end_ms,
+                duration_ms,
+                sample: Some(w.clone()),
+                bass_percent: r.plan.bass_percent.as_ref().map(|b| b[i]),
+                audio_started,
+            });
         }
         r.windows.push(w);
     }
@@ -503,6 +595,120 @@ async fn run_plan(
     r
 }
 
+/// Run the same owned-loopback simulator used by the CLI without terminal I/O.
+pub(crate) async fn interactive(
+    input: Input,
+    stop: CancellationToken,
+    updates: watch::Sender<Update>,
+) -> Result<Report, String> {
+    run_input(input, stop, Some(updates), true, None).await
+}
+
+async fn run_input(
+    input: Input,
+    stop: CancellationToken,
+    updates: Option<watch::Sender<Update>>,
+    quiet: bool,
+    export: Option<PathBuf>,
+) -> Result<Report, String> {
+    if stop.is_cancelled() {
+        return Err("interrupted".into());
+    }
+    let preparation_stop = stop.clone();
+    let mut source = tokio::task::spawn_blocking(move || -> Result<_, String> {
+        if let Input::Profile {
+            seconds: Some(n), ..
+        } = &input
+            && !(4..=120).contains(n)
+        {
+            return Err("duration must be from 4 to 120 seconds".into());
+        }
+        let mut track_bytes = None;
+        let plan = match input {
+            Input::Profile { shape, seconds } => Plan::profile(
+                shape,
+                seconds.unwrap_or(if matches!(shape, Shape::Soak) { 60 } else { 12 }),
+            ),
+            Input::Music { wav, no_audio } => {
+                let (plan, bytes) = audio::read_wav(&wav, &preparation_stop)?;
+                if !no_audio {
+                    track_bytes = Some(bytes);
+                }
+                plan
+            }
+            Input::Prepared { plan } => plan,
+            Input::Replay { plan } => serde_json::from_slice(&read_local(&plan, 32768)?)
+                .map_err(|_| "invalid local plan JSON")?,
+        };
+        plan.validate()?;
+        if preparation_stop.is_cancelled() {
+            return Err("interrupted".into());
+        }
+        if let Some(path) = export {
+            save_plan(&plan, &path)?;
+        }
+        Ok((plan, track_bytes))
+    });
+    let (plan, track_bytes) = tokio::select! {
+        biased;
+        _ = stop.cancelled() => {
+            source.abort();
+            // Already-running blocking decoders observe this token between
+            // windows; do not make room for a second run until the first exits.
+            let _ = (&mut source).await;
+            return Err("interrupted".into());
+        }
+        value = &mut source => value.map_err(|e| format!("prepare task: {e}"))??,
+    };
+    let fixture = Fixture::start().await?;
+    let socket = tokio::select! {
+        biased;
+        _ = stop.cancelled() => return Err("interrupted".into()),
+        result = timeout(IO, fixture.connect()) => result
+            .map_err(|_| "local fixture handshake timed out")?
+            .map_err(|_| "local fixture handshake failed")?,
+    };
+    let mut player = None;
+    let start = if let Some(bytes) = track_bytes {
+        let result = tokio::select! {
+            biased;
+            _ = stop.cancelled() => return Err("interrupted".into()),
+            result = audio::Player::start(bytes) => result,
+        };
+        let (handle, start) = result?;
+        player = Some(handle);
+        start
+    } else {
+        Instant::now()
+    };
+    let mut r = run_plan(
+        plan,
+        &fixture,
+        socket,
+        start,
+        player.is_some(),
+        &stop,
+        (quiet, updates.as_ref()),
+    )
+    .await;
+    if let Some(mut player) = player {
+        if r.verdict == Verdict::Interrupted || stop.is_cancelled() {
+            let _ = player.finish(true).await;
+            r.verdict = Verdict::Interrupted;
+        } else {
+            tokio::select! {
+                biased;
+                _ = stop.cancelled() => {
+                    let _ = player.finish(true).await;
+                    r.verdict = Verdict::Interrupted;
+                }
+                ok = player.finish(false) => if !ok { r.verdict = Verdict::PlaybackError; }
+            }
+        }
+    }
+    Ok(r)
+}
+
 impl Bench {
     pub(super) async fn execute(self) -> ExitCode {
         match self.run().await {
@@ -514,57 +720,19 @@ impl Bench {
         }
     }
     async fn run(self) -> Result<ExitCode, String> {
-        let mut track_bytes = None;
-        let plan = match self.mode {
-            Mode::Profile { shape, seconds } => Plan::profile(
-                shape,
-                seconds.unwrap_or(if matches!(shape, Shape::Soak) { 60 } else { 12 }),
-            ),
-            Mode::Music { wav, no_audio } => {
-                let (plan, bytes) = audio::read_wav(&wav)?;
-                if !no_audio {
-                    track_bytes = Some(bytes);
-                }
-                plan
+        let stop = CancellationToken::new();
+        let token = stop.clone();
+        let signal = tokio::spawn(async move {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                token.cancel();
             }
-            Mode::Replay { plan } => serde_json::from_slice(&read_local(&plan, 32768)?)
-                .map_err(|_| "invalid local plan JSON")?,
+        });
+        let result = run_input(self.mode, stop.clone(), None, self.quiet, self.save_plan).await;
+        signal.abort();
+        let r = match result {
+            Err(_) if stop.is_cancelled() => return Ok(ExitCode::from(130)),
+            result => result?,
         };
-        plan.validate()?;
-        if let Some(path) = self.save_plan {
-            use std::io::Write;
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(path)
-                .map_err(|e| format!("cannot save new replay file: {e}"))?;
-            file.write_all(&serde_json::to_vec_pretty(&plan).map_err(|e| e.to_string())?)
-                .map_err(|e| format!("cannot write replay: {e}"))?;
-        }
-        let fixture = Fixture::start().await?;
-        let socket = timeout(IO, fixture.connect())
-            .await
-            .map_err(|_| "local fixture handshake timed out")?
-            .map_err(|_| "local fixture handshake failed")?;
-        let mut player = None;
-        let start = if let Some(bytes) = track_bytes {
-            let result = tokio::select! {
-                biased;
-                _ = tokio::signal::ctrl_c() => return Ok(ExitCode::from(130)),
-                result = audio::Player::start(bytes) => result,
-            };
-            let (handle, start) = result?;
-            player = Some(handle);
-            start
-        } else {
-            Instant::now()
-        };
-        let mut r = run_plan(plan, &fixture, socket, start, player.is_some(), self.quiet).await;
-        if let Some(mut player) = player
-            && !player.finish(r.verdict == Verdict::Interrupted).await
-        {
-            r.verdict = Verdict::PlaybackError;
-        }
         if self.json {
             println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
         } else {
@@ -632,12 +800,58 @@ mod tests {
             s,
             Instant::now() - Duration::from_secs(2),
             false,
-            true,
+            &CancellationToken::new(),
+            (true, None),
         )
         .await;
         assert_eq!(r.verdict, Verdict::LoadNotReached);
         assert_eq!(r.missed, 10);
         assert!(r.windows.iter().all(|w| w.sent == 0));
+    }
+
+    #[tokio::test]
+    async fn a_bounded_late_echo_does_not_poison_later_slots() {
+        let fixture = Fixture::with_first_echo_delay(Duration::from_millis(100))
+            .await
+            .unwrap();
+        let mut socket = fixture.connect().await.unwrap();
+        let mut sent = false;
+        let result = echo(
+            &mut socket,
+            1,
+            Instant::now() + Duration::from_millis(90),
+            &mut sent,
+        )
+        .await;
+        assert!(sent);
+        assert!(matches!(result, Echo::Confirmed(ms) if ms >= 90.0));
+
+        let fixture = Fixture::with_first_echo_delay(IO + Duration::from_millis(65))
+            .await
+            .unwrap();
+        let mut socket = fixture.connect().await.unwrap();
+        let mut sent = false;
+        let result = echo(&mut socket, 1, Instant::now() + IO, &mut sent).await;
+        assert!(sent && matches!(result, Echo::FixtureFault));
+        let result = echo(&mut socket, 2, Instant::now() + IO, &mut sent).await;
+        assert!(matches!(result, Echo::Confirmed(_)));
+    }
+
+    #[tokio::test]
+    async fn cancellation_before_prepare_never_reads_or_starts_the_player() {
+        let stop = CancellationToken::new();
+        stop.cancel();
+        let (progress, _) = watch::channel(Update::default());
+        let res = interactive(
+            Input::Music {
+                wav: PathBuf::from("nonexistent-cancelled-demo.wav"),
+                no_audio: false,
+            },
+            stop,
+            progress,
+        )
+        .await;
+        assert_eq!(res.unwrap_err(), "interrupted");
     }
 
     #[test]

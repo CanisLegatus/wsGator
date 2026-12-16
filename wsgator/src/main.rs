@@ -13,6 +13,7 @@ mod probe;
 mod recovery;
 mod sse_capture;
 mod trend;
+mod workbench;
 
 #[cfg(not(feature = "diagnostic-container"))]
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches};
@@ -264,6 +265,11 @@ fn with_diagnostic_commands(root: Command) -> Command {
 #[tokio::main]
 async fn main() -> ExitCode {
     let first = std::env::args_os().nth(1);
+    if first.is_none()
+        || (first.as_deref() == Some(std::ffi::OsStr::new("tui")) && std::env::args_os().len() == 2)
+    {
+        return unified().await;
+    }
     match first.as_deref().and_then(std::ffi::OsStr::to_str) {
         Some("check") => return direct_args::<check::Check>("check").run(),
         Some("metrics") => return metrics(direct_args("metrics")),
@@ -304,23 +310,27 @@ async fn main() -> ExitCode {
                 .about("wsGator diagnostic container (no load generation)")
                 .version(env!("CARGO_PKG_VERSION"))
                 .arg_required_else_help(true),
-        );
+        )
+        .subcommand(Command::new("tui").about("Open the unified terminal workbench"));
         root.get_matches();
         ExitCode::SUCCESS
     }
     #[cfg(not(feature = "diagnostic-container"))]
-    full_cli(first.is_none()).await
+    full_cli().await
 }
 
 #[cfg(not(feature = "diagnostic-container"))]
-async fn full_cli(no_arguments: bool) -> ExitCode {
-    if no_arguments {
-        return interactive(false, None).await;
-    }
+async fn full_cli() -> ExitCode {
     let matches = with_diagnostic_commands(Config::command())
         .subcommand(
             Command::new("tui")
-                .about("Open the persistent interactive control deck")
+                .about("Open the workbench; options select the native control deck")
+                .arg(
+                    Arg::new("classic")
+                        .long("classic")
+                        .action(ArgAction::SetTrue)
+                        .help("Open the native load control deck directly"),
+                )
                 .arg(
                     Arg::new("no-profile")
                         .long("no-profile")
@@ -391,6 +401,16 @@ async fn full_cli(no_arguments: bool) -> ExitCode {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+async fn unified() -> ExitCode {
+    match workbench::run().await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("wsGator: {error}");
+            ExitCode::from(2)
+        }
     }
 }
 

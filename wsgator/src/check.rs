@@ -269,7 +269,7 @@ impl Check {
         }
     }
 
-    fn evaluate(&self) -> Result<Vec<String>, String> {
+    pub(crate) fn evaluate(&self) -> Result<Vec<String>, String> {
         let policy = if let Some(path) = &self.policy {
             Policy::read(path)?
         } else {
