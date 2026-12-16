@@ -30,8 +30,12 @@ def demo_wav() -> bytes:
 
 
 def run(binary: Path, args: list[str], check: bool = True, **kw):
-    return subprocess.run([str(binary.resolve()), *map(str, args)], capture_output=True,
-                          text=True, timeout=40, check=check, **kw)
+    completed = subprocess.run([str(binary.resolve()), *map(str, args)], capture_output=True,
+                               text=True, timeout=40, **kw)
+    if check and completed.returncode != 0:
+        raise AssertionError(f"bench command exited {completed.returncode}: "
+                             f"{completed.stderr}\n{completed.stdout}")
+    return completed
 
 
 def smoke(binary: Path, with_audio: bool) -> None:

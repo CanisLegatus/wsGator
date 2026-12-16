@@ -395,10 +395,11 @@ async fn run_plan(
         }
 
         for slot in 0..scheduled {
-            // Fixed subdivisions. Missing a slot discards it, not makes an IO queue.
+            // Use each complete fixed subdivision, allowing normal timer
+            // jitter without turning overdue slots into an IO queue.
             let spacing = TICK / scheduled;
-            let at = begins + spacing * slot + spacing / 2;
-            let expires = (at + spacing / 2).min(ends);
+            let at = begins + spacing * slot;
+            let expires = (at + spacing).min(ends);
             let next_allowed =
                 last_send.map_or(at, |last| at.max(last + Duration::from_millis(40)));
             if next_allowed >= expires {
