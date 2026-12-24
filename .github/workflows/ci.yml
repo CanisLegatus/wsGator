@@ -142,7 +142,7 @@ jobs:
           packages=(wsgator-diagnostics-*.zip)
           full=(wsgator-full-*.zip)
           checksums=(wsgator-*.zip.sha256)
-          [[ "${#packages[@]}" == 3 && "${#checksums[@]}" == 3 ]]
+          [[ "${#packages[@]}" == 3 && "${#full[@]}" == 3 && "${#checksums[@]}" == 6 ]]
           sha256sum --check "${checksums[@]}"
           cd ..
           gh release create "$tag" release-assets/* --repo "$GITHUB_REPOSITORY" \
