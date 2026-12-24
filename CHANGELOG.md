@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.1
+
+- Describe WebSocket load and stress testing first in the Cargo package and repository READMEs. Add an installation command and a local load-test example.
+
 ## 0.21.0
 
 - Build and preview phased WebSocket scenarios with changing traffic modes.

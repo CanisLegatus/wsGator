@@ -1,8 +1,25 @@
-![wsGator — an alligator stress-testing a server](docs/assets/wsgator-hero.png)
-
 # wsGator
 
-A WebSocket load-testing control deck, written in Rust. Configure a mission, watch live telemetry, inspect results, and launch the next run without leaving the terminal. A headless CLI is included for scripts and CI.
+**WebSocket load and stress testing from the terminal.** Open concurrent
+connections, control message rates, and measure latency, throughput and
+errors. Use the TUI to build scenarios and watch live telemetry or run the
+same tests from the CLI and CI.
+
+```sh
+cargo install wsgator --locked
+wsgator
+```
+
+To stress-test a local WebSocket service:
+
+```sh
+wsgator flood --url ws://127.0.0.1:9001 -c 100 -d 30s --rate 10
+```
+
+The test requests 100 connections and sends up to 10 messages per second
+on each connection.
+
+![wsGator — an alligator stress-testing a server](docs/assets/wsgator-hero.png)
 
 [![CI](https://github.com/CanisLegatus/wsGator/actions/workflows/ci.yml/badge.svg)](https://github.com/CanisLegatus/wsGator/actions/workflows/ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-green)](LICENSE)
@@ -15,12 +32,12 @@ shows what is proposed after v0.17.0.
 
 | Goal | Start here | Network behavior |
 | --- | --- | --- |
+| Run a load test | `wsgator` or `wsgator flood --help` | Connects to your test service |
 | See the workflow on a known fixture | `wsgator lab` | One built-in loopback connection |
 | Understand a saved run | `wsgator inspect report.json` | None |
 | Find and compare saved runs | `wsgator browse ./reports` | None |
 | Gate a regression in CI | `wsgator check report.json --policy ci-thresholds.json` | None |
 | Check reachability from outside | `wsgator probe --url wss://your-service.example/ws` | One explicitly authorized connection |
-| Run a planned workload | Full native build and agreed scope | Only on systems you own or have permission to test |
 
 ## Authorized use
 
@@ -33,7 +50,7 @@ load testing.
 
 ## Scope
 
-The workspace includes a persistent Ratatui + Crossterm interface, a single-machine load engine, an offline report workbench, and a fixed loopback lab. The load engine supports flat, linear ramp and increasing stepped profiles. Each profile works with three client behaviors:
+The workspace includes a persistent Ratatui + Crossterm interface, a single-machine load engine, an offline report workbench, and a fixed loopback lab. The load engine supports flat, ramp, and stepped profiles, plus scenarios that combine phases and switch traffic modes. The three client behaviors are:
 
 | Command | Behavior | Controls |
 | --- | --- | --- |

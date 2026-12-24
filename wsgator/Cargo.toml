@@ -1,10 +1,10 @@
 [package]
 name = "wsgator"
-version = "0.21.0"
+version = "0.21.1"
 edition = "2024"
 rust-version = "1.88"
 license = { workspace = true }
-description = "A WebSocket load-testing control deck and CLI"
+description = "WebSocket load and stress tester with an interactive TUI and CLI"
 repository = "https://github.com/CanisLegatus/wsGator"
 readme = "README.md"
 include = ["/src/**", "/tests/**", "/README.md", "/LICENSE"]
