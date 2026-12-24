@@ -5,7 +5,6 @@ use std::{
     fs::File,
     io::Read,
     path::{Path, PathBuf},
-    process::ExitCode,
 };
 
 #[derive(Parser)]
@@ -220,26 +219,7 @@ impl Policy {
 }
 
 impl Check {
-    pub(crate) fn run(self) -> ExitCode {
-        match self.evaluate() {
-            Ok(failures) if failures.is_empty() => {
-                println!("PASS: report meets all requested thresholds");
-                ExitCode::SUCCESS
-            }
-            Ok(failures) => {
-                for failure in failures {
-                    eprintln!("FAIL: {failure}");
-                }
-                ExitCode::FAILURE
-            }
-            Err(error) => {
-                eprintln!("wsGator check: {error}");
-                ExitCode::from(2)
-            }
-        }
-    }
-
-    fn evaluate(&self) -> Result<Vec<String>, String> {
+    pub(crate) fn evaluate(&self) -> Result<Vec<String>, String> {
         let policy = if let Some(path) = &self.policy {
             Policy::read(path)?
         } else {

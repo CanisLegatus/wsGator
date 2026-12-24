@@ -94,6 +94,10 @@ pub struct State {
     pub report: Option<Arc<Report>>,
     pub field_hits: Vec<(Field, Rect)>,
     pub mode_hits: Vec<(Mode, Rect)>,
+    pub tools_hit: Rect,
+    pub tools_enabled: bool,
+    pub save_profile: bool,
+    pub tools_active: bool,
     pub tab_hits: Vec<(Tab, Rect)>,
 }
 impl State {
@@ -120,6 +124,10 @@ impl State {
             report: None,
             field_hits: Vec::new(),
             mode_hits: Vec::new(),
+            tools_hit: Rect::default(),
+            tools_enabled: false,
+            save_profile: true,
+            tools_active: false,
             tab_hits: Vec::new(),
         }
     }
@@ -392,6 +400,15 @@ impl State {
                     KeyCode::Tab | KeyCode::Down | KeyCode::Char('j') => self.move_focus(false),
                     KeyCode::BackTab | KeyCode::Up | KeyCode::Char('k') => self.move_focus(true),
                     KeyCode::Enter | KeyCode::Char(' ') => self.edit_field(),
+                    KeyCode::Char('p') if !self.phase.busy() => {
+                        self.save_profile = !self.save_profile;
+                        self.notice = if self.save_profile {
+                            "Profile saving enabled if available."
+                        } else {
+                            "Session only. Profile saving disabled."
+                        }
+                        .into();
+                    }
                     KeyCode::Char('a') => {
                         self.advanced = !self.advanced;
                         self.focus = 0;

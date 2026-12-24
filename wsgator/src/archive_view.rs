@@ -20,10 +20,11 @@ use ratatui::{
     widgets::Paragraph,
 };
 
-pub struct ArchiveEntry<'a> {
+#[derive(Clone)]
+pub struct ArchiveEntry {
     /// Escaped, single-line display label supplied by the caller.
-    pub display_name: &'a str,
-    pub status: &'a str,
+    pub display_name: String,
+    pub status: &'static str,
     /// Percentage on the 0–100 scale.
     pub coverage_pct: Option<f64>,
     pub errors: Option<u128>,
@@ -38,18 +39,18 @@ pub struct ArchiveSelection {
     pub baseline: Option<usize>,
 }
 
-pub struct ArchiveView<'a> {
-    entries: &'a [ArchiveEntry<'a>],
+pub struct ArchiveView {
+    entries: Vec<ArchiveEntry>,
     current: usize,
     baseline: Option<usize>,
     offset: usize,
     no_color: bool,
 }
 
-impl<'a> ArchiveView<'a> {
-    pub fn new(entries: &'a [ArchiveEntry<'a>], no_color: bool) -> Self {
+impl ArchiveView {
+    pub fn new(entries: &[ArchiveEntry], no_color: bool) -> Self {
         Self {
-            entries,
+            entries: entries.to_vec(),
             current: 0,
             baseline: None,
             offset: 0,
@@ -57,6 +58,15 @@ impl<'a> ArchiveView<'a> {
         }
     }
 
+    #[cfg(not(feature = "diagnostic-container"))]
+    pub(crate) fn click(&mut self, row: u16) {
+        if row > 0 {
+            let i = self.offset + usize::from((row - 1) / 3);
+            if i < self.entries.len() {
+                self.current = i;
+            }
+        }
+    }
     pub fn key(&mut self, key: KeyEvent) -> ControlFlow<Option<ArchiveSelection>> {
         if key.kind == KeyEventKind::Release {
             return ControlFlow::Continue(());
@@ -90,12 +100,15 @@ impl<'a> ArchiveView<'a> {
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
+        self.draw_in(frame, frame.area());
+    }
+    pub(crate) fn draw_in(&mut self, frame: &mut Frame, area: Rect) {
         let [header, list, footer] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Min(0),
             Constraint::Length(1),
         ])
-        .areas(frame.area());
+        .areas(area);
         let accent = if self.no_color {
             Style::default()
         } else {
@@ -135,7 +148,7 @@ impl<'a> ArchiveView<'a> {
             } else {
                 ' '
             };
-            let name = single_line(entry.display_name);
+            let name = single_line(&entry.display_name);
             let status = single_line(entry.status);
             let coverage = entry
                 .coverage_pct
@@ -194,7 +207,7 @@ impl Drop for TerminalSession {
 }
 
 /// Runs the picker in a standalone terminal session. Exit keys return `Ok(None)`.
-pub async fn select_archive(entries: &[ArchiveEntry<'_>]) -> io::Result<Option<ArchiveSelection>> {
+pub async fn select_archive(entries: &[ArchiveEntry]) -> io::Result<Option<ArchiveSelection>> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(io::Error::other("Archive selection requires a terminal"));
     }
@@ -239,9 +252,9 @@ mod tests {
     use super::*;
     use ratatui::backend::TestBackend;
 
-    fn entry(display_name: &str) -> ArchiveEntry<'_> {
+    fn entry(display_name: &str) -> ArchiveEntry {
         ArchiveEntry {
-            display_name,
+            display_name: display_name.into(),
             status: "complete",
             coverage_pct: Some(97.5),
             errors: Some(2),
@@ -249,7 +262,7 @@ mod tests {
         }
     }
 
-    fn press(view: &mut ArchiveView<'_>, code: KeyCode) -> ControlFlow<Option<ArchiveSelection>> {
+    fn press(view: &mut ArchiveView, code: KeyCode) -> ControlFlow<Option<ArchiveSelection>> {
         view.key(KeyEvent::new(code, KeyModifiers::NONE))
     }
 

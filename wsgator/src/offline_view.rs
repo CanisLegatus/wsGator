@@ -41,16 +41,11 @@ const RED: Color = Color::Rgb(255, 113, 143);
 /// Inspect local JSON files inside an interactive terminal. The first path is the
 /// current report. Pass a baseline to compare the two saved runs.
 pub async fn run(report: &Path, baseline: Option<&Path>) -> Result<(), String> {
-    let report = read_report(report, "Report")?;
-    let baseline = baseline
-        .map(|path| read_report(path, "Baseline"))
-        .transpose()?;
+    let mut inspector = Inspector::load(report, baseline)?;
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err("The offline inspector needs an interactive terminal.".into());
     }
 
-    let color = colors_enabled(std::env::var_os("NO_COLOR").as_deref());
-    let mut inspector = Inspector::new(report, baseline, color);
     let interrupt = tokio::signal::ctrl_c();
     tokio::pin!(interrupt);
     // Register before changing the terminal so an early SIGINT can restore it.
@@ -277,7 +272,7 @@ enum Page {
     Errors,
 }
 
-struct Inspector {
+pub(crate) struct Inspector {
     current: Report,
     baseline: Option<Report>,
     page: Page,
@@ -287,6 +282,18 @@ struct Inspector {
 }
 
 impl Inspector {
+    pub(crate) fn load(report: &Path, baseline: Option<&Path>) -> Result<Self, String> {
+        let report = read_report(report, "Report")?;
+        let baseline = baseline
+            .map(|path| read_report(path, "Baseline"))
+            .transpose()?;
+        Ok(Self::new(
+            report,
+            baseline,
+            colors_enabled(std::env::var_os("NO_COLOR").as_deref()),
+        ))
+    }
+
     fn new(current: Report, baseline: Option<Report>, color: bool) -> Self {
         Self {
             current,
@@ -298,7 +305,7 @@ impl Inspector {
         }
     }
 
-    fn key(&mut self, key: KeyEvent) -> bool {
+    pub(crate) fn key(&mut self, key: KeyEvent) -> bool {
         if key.kind == KeyEventKind::Release {
             return false;
         }
@@ -343,8 +350,10 @@ impl Inspector {
         if self.color { style.bg(color) } else { style }
     }
 
-    fn draw(&mut self, frame: &mut Frame) {
-        let area = frame.area();
+    pub(crate) fn draw(&mut self, frame: &mut Frame) {
+        self.draw_in(frame, frame.area());
+    }
+    pub(crate) fn draw_in(&mut self, frame: &mut Frame, area: Rect) {
         frame.render_widget(
             Block::new().style(self.background(self.style(TEXT), BG)),
             area,
@@ -365,6 +374,7 @@ impl Inspector {
             Paragraph::new(title_text).style(self.style(CYAN).add_modifier(Modifier::BOLD)),
             title,
         );
+        let embedded = area != frame.area();
         let tab = |page, label| {
             let style = if self.page != page {
                 self.style(MUTED)
@@ -377,9 +387,23 @@ impl Inspector {
         };
         frame.render_widget(
             Paragraph::new(Line::from(vec![
-                tab(Page::Overview, " 1 Overview "),
+                tab(
+                    Page::Overview,
+                    if embedded {
+                        " ← Overview "
+                    } else {
+                        " 1 Overview "
+                    },
+                ),
                 Span::raw(" "),
-                tab(Page::Errors, " 2 Errors "),
+                tab(
+                    Page::Errors,
+                    if embedded {
+                        " → Errors "
+                    } else {
+                        " 2 Errors "
+                    },
+                ),
             ])),
             tabs,
         );
@@ -396,7 +420,9 @@ impl Inspector {
         };
         self.draw_metrics(frame, body);
 
-        let hints = if area.width >= 60 {
+        let hints = if embedded {
+            "Esc Back  ·  Tab switch  ·  ↑↓ scroll"
+        } else if area.width >= 60 {
             "q/Esc quit  ·  Tab switch  ·  ↑↓ scroll  ·  Home/End"
         } else {
             "q quit  Tab view  ↑↓ scroll"

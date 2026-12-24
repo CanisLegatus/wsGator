@@ -308,3 +308,59 @@ fn explicit_tui_arguments_override_only_the_supplied_profile_settings() {
     assert_eq!(draft.rate, "42");
     assert!(draft.config().is_ok());
 }
+
+#[test]
+fn load_options_and_session_export_stay_in_sync() {
+    use clap::CommandFactory;
+    let cmd = Config::command();
+    let mut fields = Vec::new();
+    for mode in [Mode::Silent, Mode::PingPong, Mode::Flood] {
+        let draft = Draft {
+            mode,
+            json: "reports/run.json".into(),
+            ..Draft::default()
+        };
+        let visible = draft.fields(true);
+        for (i, field) in visible.iter().enumerate() {
+            assert!(!visible[..i].contains(field), "Duplicate field {field:?}");
+        }
+        fields.extend(visible);
+        let config = draft.config().unwrap();
+        assert_eq!(Draft::from_config(&config).json, draft.json);
+        assert!(
+            !serde_json::to_string(&draft)
+                .unwrap()
+                .contains("reports/run.json")
+        );
+    }
+    assert_eq!(cmd.get_subcommands().count(), 3);
+    for arg in cmd
+        .get_arguments()
+        .chain(cmd.get_subcommands().flat_map(|c| c.get_arguments()))
+    {
+        let field = match arg.get_long().unwrap() {
+            "url" => Field::Url,
+            "connections" => Field::Connections,
+            "duration" => Field::Duration,
+            "load-profile" => Field::LoadProfile,
+            "interval" => Field::Interval,
+            "timeout" => Field::PongTimeout,
+            "rate" => Field::Rate,
+            "message" => Field::Message,
+            "payload-file" => Field::PayloadFile,
+            "binary" => Field::Binary,
+            "connect-concurrency" => Field::Concurrency,
+            "connect-timeout" => Field::ConnectTimeout,
+            "write-timeout" => Field::WriteTimeout,
+            "close-timeout" => Field::CloseTimeout,
+            "max-message-bytes" => Field::MaxMessage,
+            "subprotocol" => Field::Subprotocol,
+            "ca-cert" => Field::CaCert,
+            "header" => Field::Headers,
+            "json" => Field::Json,
+            "progress" => continue, // Live telemetry is always on.
+            other => panic!("Unmapped CLI option {other}"),
+        };
+        assert!(fields.contains(&field));
+    }
+}

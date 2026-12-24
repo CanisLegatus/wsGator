@@ -58,6 +58,8 @@ pub struct Draft {
     pub ca_cert: String,
     #[serde(skip)]
     pub headers: String,
+    #[serde(skip)]
+    pub json: String,
 }
 fn default_message() -> String {
     "wsGator".into()
@@ -84,6 +86,7 @@ impl Default for Draft {
             subprotocol: String::new(),
             ca_cert: String::new(),
             headers: String::new(),
+            json: String::new(),
         }
     }
 }
@@ -107,6 +110,7 @@ pub enum Field {
     Subprotocol,
     CaCert,
     Headers,
+    Json,
 }
 impl Field {
     pub fn label(self) -> &'static str {
@@ -128,6 +132,7 @@ impl Field {
             Self::MaxMessage => "MAX INCOMING BYTES",
             Self::Subprotocol => "SUBPROTOCOL (OPTIONAL)",
             Self::CaCert => "CA CERTIFICATE (OPTIONAL)",
+            Self::Json => "AUTO EXPORT JSON (SESSION ONLY)",
             Self::Headers => "HTTP HEADERS (SESSION ONLY)",
         }
     }
@@ -151,6 +156,9 @@ impl Field {
             Self::Binary => "Enter or Space switches between text and binary frames.",
             Self::Concurrency => {
                 "Caps simultaneous handshakes, not the final number of active sockets."
+            }
+            Self::Json => {
+                "New file path for the final report. Empty disables auto export. Existing files are protected."
             }
             Self::Headers => {
                 "Name: value. Separate headers with literal \\n; never saved in profiles."
@@ -184,6 +192,7 @@ impl Draft {
                 Subprotocol,
                 CaCert,
                 Headers,
+                Json,
             ]);
         }
         fields
@@ -214,6 +223,7 @@ impl Draft {
             Field::Subprotocol => &self.subprotocol,
             Field::CaCert => &self.ca_cert,
             Field::Headers => &self.headers,
+            Field::Json => &self.json,
         }
     }
     pub fn value_mut(&mut self, field: Field) -> Option<&mut String> {
@@ -236,6 +246,7 @@ impl Draft {
             Field::Subprotocol => &mut self.subprotocol,
             Field::CaCert => &mut self.ca_cert,
             Field::Headers => &mut self.headers,
+            Field::Json => &mut self.json,
         })
     }
     pub fn config(&self) -> Result<Config, String> {
@@ -284,6 +295,12 @@ impl Draft {
         for header in self.headers.split("\\n").filter(|s| !s.trim().is_empty()) {
             args.extend(["--header".into(), header.trim().into()]);
         }
+        if !self.json.is_empty() {
+            if self.json == "-" {
+                return Err("Choose a file path. The terminal displays the live report.".into());
+            }
+            args.extend(["--json".into(), self.json.clone()]);
+        }
         Config::try_parse_from(args).map_err(|error| {
             error
                 .to_string()
@@ -298,6 +315,11 @@ impl Draft {
     pub fn from_config(c: &Config) -> Self {
         let mut draft = Self {
             url: c.url.clone(),
+            json: c
+                .json
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default(),
             connections: c.connections.to_string(),
             duration: humantime::format_duration(c.duration).to_string(),
             load_profile: c

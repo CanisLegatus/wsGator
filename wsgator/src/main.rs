@@ -11,6 +11,8 @@ mod offline_view;
 mod probe;
 mod recovery;
 mod sse_capture;
+#[cfg(not(feature = "diagnostic-container"))]
+mod tools;
 mod trend;
 
 #[cfg(not(feature = "diagnostic-container"))]
@@ -263,15 +265,9 @@ fn with_diagnostic_commands(root: Command) -> Command {
 async fn main() -> ExitCode {
     let first = std::env::args_os().nth(1);
     match first.as_deref().and_then(std::ffi::OsStr::to_str) {
-        Some("check") => return direct_args::<check::Check>("check").run(),
-        Some("metrics") => return metrics(direct_args("metrics")),
-        Some("digest") => {
-            let options = direct_args::<Digest>("digest");
-            let output = options.files.read().and_then(|(current, baseline)| {
-                digest::render_markdown(&current, baseline.as_deref()).map_err(str::to_string)
-            });
-            return print_offline(output, "digest");
-        }
+        Some("check") => return check_result(direct_args("check")).emit(),
+        Some("metrics") => return metrics(direct_args("metrics")).emit(),
+        Some("digest") => return digest_result(direct_args("digest")).emit(),
         Some("inspect") => {
             let options = direct_args::<Inspect>("inspect");
             return match offline_view::run(&options.files.report, options.files.baseline.as_deref())
@@ -284,14 +280,14 @@ async fn main() -> ExitCode {
                 }
             };
         }
-        Some("lab") => return run_lab(direct_args("lab")).await,
-        Some("catalog") => return catalog(direct_args("catalog")),
+        Some("lab") => return run_lab(direct_args("lab")).await.emit(),
+        Some("catalog") => return catalog(direct_args("catalog")).emit(),
         Some("browse") => return browse(direct_args("browse")).await,
-        Some("sse") => return sse(direct_args("sse")),
-        Some("grpc") => return grpc_capture_summary(direct_args("grpc")),
-        Some("trend") => return trend_summary(direct_args("trend")),
-        Some("recovery") => return recovery(direct_args("recovery")),
-        Some("probe") => return run_probe(direct_args("probe")).await,
+        Some("sse") => return sse(direct_args("sse")).emit(),
+        Some("grpc") => return grpc_capture_summary(direct_args("grpc")).emit(),
+        Some("trend") => return trend_summary(direct_args("trend")).emit(),
+        Some("recovery") => return recovery(direct_args("recovery")).emit(),
+        Some("probe") => return run_probe(direct_args("probe")).await.emit(),
         _ => {}
     }
     #[cfg(feature = "diagnostic-container")]
@@ -393,7 +389,9 @@ async fn full_cli(no_arguments: bool) -> ExitCode {
 
 #[cfg(not(feature = "diagnostic-container"))]
 async fn interactive(no_profile: bool, matches: Option<&clap::ArgMatches>) -> ExitCode {
-    match wsgator::tui::run(no_profile, matches).await {
+    match wsgator::tui::run_with_tools(no_profile, matches, Some(&mut tools::Tools::default()))
+        .await
+    {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("wsGator: {error}");
@@ -402,29 +400,73 @@ async fn interactive(no_profile: bool, matches: Option<&clap::ArgMatches>) -> Ex
     }
 }
 
-fn metrics(options: Metrics) -> ExitCode {
+/// CLI and interactive tools share the same verdict and exact export bytes.
+struct Output {
+    code: u8,
+    text: String,
+    stderr: bool,
+}
+impl Output {
+    fn report(text: String, failed: bool) -> Self {
+        Self {
+            code: u8::from(failed),
+            text,
+            stderr: false,
+        }
+    }
+    fn error(text: String) -> Self {
+        Self {
+            code: 2,
+            text,
+            stderr: true,
+        }
+    }
+    fn failure(text: String) -> Self {
+        Self {
+            code: 1,
+            text,
+            stderr: true,
+        }
+    }
+    fn emit(self) -> ExitCode {
+        if self.stderr {
+            eprintln!("{}", self.text);
+        } else if let Err(e) = io::stdout().lock().write_all(self.text.as_bytes()) {
+            eprintln!("wsGator: {e}");
+            return ExitCode::from(2);
+        }
+        ExitCode::from(self.code)
+    }
+}
+fn check_result(options: check::Check) -> Output {
+    match options.evaluate() {
+        Ok(f) if f.is_empty() => Output::report(
+            "PASS: report meets all requested thresholds\n".into(),
+            false,
+        ),
+        Ok(f) => Output::failure(format!("FAIL: {}", f.join("\nFAIL: "))),
+        Err(e) => Output::error(format!("wsGator check: {e}")),
+    }
+}
+fn digest_result(options: Digest) -> Output {
+    let output = options.files.read().and_then(|(current, baseline)| {
+        digest::render_markdown(&current, baseline.as_deref()).map_err(str::to_string)
+    });
+    offline(output, "digest")
+}
+fn metrics(options: Metrics) -> Output {
     let output = check::read_local_input(&options.report)
         .and_then(|bytes| metrics_export::to_prometheus(&bytes).map_err(str::to_string));
-    print_offline(output, "metrics")
+    offline(output, "metrics")
 }
-
-fn print_offline(output: Result<String, String>, command: &str) -> ExitCode {
-    let output = output.and_then(|text| {
-        io::stdout()
-            .lock()
-            .write_all(text.as_bytes())
-            .map_err(|e| e.to_string())
-    });
-    match output {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("wsGator {command}: {error}");
-            ExitCode::from(2)
-        }
+fn offline(result: Result<String, String>, name: &str) -> Output {
+    match result {
+        Ok(text) => Output::report(text, false),
+        Err(e) => Output::error(format!("wsGator {name}: {e}")),
     }
 }
 
-async fn run_lab(options: Lab) -> ExitCode {
+async fn run_lab(options: Lab) -> Output {
     use contract_demo::LabCase;
     let case = options.case;
     let run = match case {
@@ -450,16 +492,12 @@ async fn run_lab(options: Lab) -> ExitCode {
                     "expected_fault_detected": expected,
                     "message": error.to_string(),
                 });
-                let status = print_offline(Ok(format!("{value}\n")), "lab");
-                if status != ExitCode::SUCCESS {
-                    return status;
-                }
+                return Output::report(format!("{value}\n"), true);
             } else if expected {
-                eprintln!("EXPECTED FIXTURE FAILURE: {error}");
+                return Output::failure(format!("EXPECTED FIXTURE FAILURE: {error}"));
             } else {
-                eprintln!("wsGator lab: {error}");
+                return Output::failure(format!("wsGator lab: {error}"));
             }
-            return ExitCode::FAILURE;
         }
     };
     let ms = |value: std::time::Duration| value.as_secs_f64() * 1000.0;
@@ -482,10 +520,10 @@ async fn run_lab(options: Lab) -> ExitCode {
             "wsGator lab · built-in loopback only\nPASS: handshake, heartbeat, subscription, expected event and graceful close\n  Ping/Pong RTT: {ping:.3} ms\n  Subscription acknowledgment: {subscribe:.3} ms\n  Expected application event: {event:.3} ms\n"
         )
     };
-    print_offline(Ok(message), "lab")
+    offline(Ok(message), "lab")
 }
 
-fn catalog(options: Catalog) -> ExitCode {
+fn catalog(options: Catalog) -> Output {
     use std::fmt::Write as _;
     let report = policy_catalog(
         &options.directory,
@@ -558,10 +596,10 @@ fn catalog(options: Catalog) -> ExitCode {
         }
         out
     });
-    print_offline(report, "catalog")
+    offline(report, "catalog")
 }
 
-fn recovery(options: Recovery) -> ExitCode {
+fn recovery(options: Recovery) -> Output {
     use recovery::RecoveryResult;
     let result = check::read_local_input(&options.input)
         .and_then(|bytes| String::from_utf8(bytes).map_err(|_| "input must be UTF-8".into()))
@@ -577,7 +615,7 @@ fn recovery(options: Recovery) -> ExitCode {
         });
     let result = match result {
         Ok(result) => result,
-        Err(error) => return print_offline(Err(error), "recovery"),
+        Err(error) => return offline(Err(error), "recovery"),
     };
     let output = if options.json {
         serde_json::to_string(&result)
@@ -593,15 +631,14 @@ fn recovery(options: Recovery) -> ExitCode {
             }
         })
     };
-    let out = print_offline(output, "recovery");
-    if out == ExitCode::SUCCESS && result == RecoveryResult::NotObserved {
-        ExitCode::FAILURE
-    } else {
-        out
+    let mut out = offline(output, "recovery");
+    if out.code == 0 && result == RecoveryResult::NotObserved {
+        out.code = 1;
     }
+    out
 }
 
-async fn run_probe(options: Probe) -> ExitCode {
+async fn run_probe(options: Probe) -> Output {
     let ms = |value: std::time::Duration| value.as_secs_f64() * 1000.0;
     match probe::probe(&options.url).await {
         Ok(result) => {
@@ -628,9 +665,10 @@ async fn run_probe(options: Probe) -> ExitCode {
                     "PASS: WebSocket reachable; matching Pong received.\n  TCP      {tcp:.3} ms\n  TLS      {tls}\n  Upgrade  {upgrade:.3} ms\n  Pong     {pong:.3} ms\n"
                 )
             };
-            print_offline(Ok(text), "probe")
+            Output::report(text, false)
         }
         Err(error) => {
+            let code = if error.stage() == "input" { 2 } else { 1 };
             if options.json {
                 let value = serde_json::json!({
                     "probe_schema_version": 1,
@@ -638,17 +676,17 @@ async fn run_probe(options: Probe) -> ExitCode {
                     "stage": error.stage(),
                     "message": error.to_string(),
                 });
-                let status = print_offline(Ok(format!("{value}\n")), "probe");
-                if status != ExitCode::SUCCESS {
-                    return status;
+                Output {
+                    code,
+                    text: format!("{value}\n"),
+                    stderr: false,
                 }
             } else {
-                eprintln!("FAIL [{}]: {error}.", error.stage());
-            }
-            if error.stage() == "input" {
-                ExitCode::from(2)
-            } else {
-                ExitCode::FAILURE
+                Output {
+                    code,
+                    text: format!("FAIL [{}]: {error}.", error.stage()),
+                    stderr: true,
+                }
             }
         }
     }
@@ -668,26 +706,7 @@ async fn browse_reports(options: Browse) -> Result<(), String> {
         options.policy.as_deref(),
         options.problems,
     )?;
-    let labels: Vec<_> = entries
-        .iter()
-        .map(|(entry, failures)| archive_view::ArchiveEntry {
-            display_name: &entry.file_name,
-            status: if entry.status == archive::ArchiveStatus::Completed
-                && failures
-                    .as_ref()
-                    .is_some_and(|failures| !failures.is_empty())
-            {
-                "GATE FAIL"
-            } else {
-                entry.status.label()
-            },
-            coverage_pct: Some(
-                100.0 * entry.connected as f64 / f64::from(entry.requested_connections),
-            ),
-            errors: Some(entry.error_count),
-            p95_ms: entry.heartbeat_p95_ms,
-        })
-        .collect();
+    let labels = archive_labels(&entries);
     let Some(selection) = archive_view::select_archive(&labels)
         .await
         .map_err(|error| error.to_string())?
@@ -703,6 +722,29 @@ async fn browse_reports(options: Browse) -> Result<(), String> {
         .and_then(|index| entries.get(index))
         .map(|(entry, _)| entry.source_path.as_path());
     offline_view::run(&report.0.source_path, baseline).await
+}
+
+fn archive_labels(entries: &[CatalogEntry]) -> Vec<archive_view::ArchiveEntry> {
+    entries
+        .iter()
+        .map(|(entry, failures)| archive_view::ArchiveEntry {
+            display_name: entry.file_name.clone(),
+            status: if entry.status == archive::ArchiveStatus::Completed
+                && failures
+                    .as_ref()
+                    .is_some_and(|failures| !failures.is_empty())
+            {
+                "GATE FAIL"
+            } else {
+                entry.status.label()
+            },
+            coverage_pct: Some(
+                100.0 * entry.connected as f64 / f64::from(entry.requested_connections),
+            ),
+            errors: Some(entry.error_count),
+            p95_ms: entry.heartbeat_p95_ms,
+        })
+        .collect()
 }
 
 type CatalogEntry = (archive::ArchiveEntry, Option<Vec<String>>);
@@ -738,7 +780,7 @@ fn policy_catalog(
         .collect())
 }
 
-fn trend_summary(options: Trend) -> ExitCode {
+fn trend_summary(options: Trend) -> Output {
     let inputs = options
         .reports
         .iter()
@@ -752,10 +794,10 @@ fn trend_summary(options: Trend) -> ExitCode {
         trend::analyze_reports(&bytes)
     }) {
         Ok(report) => report,
-        Err(error) => return print_offline(Err(error), "trend"),
+        Err(error) => return offline(Err(error), "trend"),
     };
     if options.html {
-        return print_offline(Ok(html_report::render(&report)), "trend");
+        return offline(Ok(html_report::render(&report)), "trend");
     }
     let worst_run = report.worst_comparable_run().map(|run| run.index);
     let first_regression = options
@@ -839,22 +881,17 @@ fn trend_summary(options: Trend) -> ExitCode {
         }
         output
     };
-    let code = print_offline(Ok(output), "trend");
-    if code == ExitCode::SUCCESS && failed {
-        ExitCode::FAILURE
-    } else {
-        code
-    }
+    Output::report(output, failed)
 }
 
-fn grpc_capture_summary(options: GrpcCapture) -> ExitCode {
+fn grpc_capture_summary(options: GrpcCapture) -> Output {
     use grpc_capture::CaptureIssue;
 
     let report = match check::read_local_input(&options.capture).and_then(|bytes| {
         grpc_capture::analyze_capture(bytes.as_slice()).map_err(|error| error.to_string())
     }) {
         Ok(report) => report,
-        Err(error) => return print_offline(Err(error), "grpc"),
+        Err(error) => return offline(Err(error), "grpc"),
     };
     let mut failures = Vec::new();
     if let Some(issue) = &report.issue {
@@ -898,20 +935,15 @@ fn grpc_capture_summary(options: GrpcCapture) -> ExitCode {
         }
         output
     };
-    let code = print_offline(Ok(output), "grpc");
-    if code == ExitCode::SUCCESS && failed {
-        ExitCode::FAILURE
-    } else {
-        code
-    }
+    Output::report(output, failed)
 }
 
-fn sse(options: Sse) -> ExitCode {
+fn sse(options: Sse) -> Output {
     let report = match check::read_local_input(&options.capture).and_then(|bytes| {
         sse_capture::analyze_capture(bytes.as_slice()).map_err(|error| error.to_string())
     }) {
         Ok(report) => report,
-        Err(error) => return print_offline(Err(error), "sse"),
+        Err(error) => return offline(Err(error), "sse"),
     };
     let mut failures = Vec::new();
     if let Some(expected) = options.expect_events
@@ -958,10 +990,5 @@ fn sse(options: Sse) -> ExitCode {
         }
         output
     };
-    let code = print_offline(Ok(output), "sse");
-    if code == ExitCode::SUCCESS && failed {
-        ExitCode::FAILURE
-    } else {
-        code
-    }
+    Output::report(output, failed)
 }

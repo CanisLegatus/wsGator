@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Open all diagnostic and reporting tools from tab 4 in the full control deck.
+  Browse and Inspect share the terminal, session history and load controls.
+- Pick local inputs, compare reports, and export results to new files.
+  Configure automatic JSON output or disable future profile writes for a session.
+- Exercise the integrated workflow in one PTY and check CLI option coverage.
+
 ## 0.17.0
 
 - Export existing offline trend gates as JUnit XML with `wsgator trend --junit`.

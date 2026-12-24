@@ -113,6 +113,61 @@ class Terminal:
         os.close(self.slave)
 
 
+def exercise_tools(t, directory):
+    """One PTY, one application, all tool groups, then back to the same session."""
+    examples = ROOT / "docs/examples"
+    ref = str(examples / "reference-report.json")
+    reg = str(examples / "regression-report.json")
+    def edit(value):
+        return "\r\x15" + str(value) + "\r"
+
+    t.send("4")
+    t.wait("DIAGNOSTICS")
+    t.send("r")
+    t.wait("matching Pong received")
+    t.send("q\tr")
+    t.wait("expected event and graceful close")
+    t.send("q\tr")
+    t.wait("ARCHIVE  Base")
+    t.send("b\r")
+    t.wait("OFFLINE INSPECTOR")
+    assert "4  TOOLS" in t.text
+    t.send("qq\t\r")
+    t.send("f")
+    t.wait("Space Use directory")
+    t.send("\x1b")
+    t.send(edit(reg) + "\t" + edit(ref) + "r")
+    t.wait("OFFLINE INSPECTOR")
+    t.send("qq\tr")
+    t.wait("CONNECTED")
+    t.send("q\t\r" + edit(ref) + "\t\t\t" + edit(0) + "r")
+    t.wait("meets all requested thresholds")
+    t.send("qq\t\r" + edit(ref + "|" + reg) + "\t\t\t\r\t" + edit(10) + "\t" + edit("gate.xml") + "r")
+    t.wait("Saved gate.xml")
+    t.wait("Trend  /  FAIL")
+    assert "<failure" in (directory / "gate.xml").read_text()
+    t.send("qr")
+    t.wait("Save failed")
+    t.send("qq\t\r" + edit(examples / "recovery-observations.json") + "r")
+    t.wait("RECOVERED")
+    t.send("qq\t\r" + edit(examples / "sample-event-stream.sse") + "\t\t" + edit(2) + "r")
+    t.wait("capture meets the requested checks")
+    t.send("qq\t\r" + edit(examples / "sample-grpc-envelopes.bin") + "r")
+    t.wait("truncated envelope payload")
+    t.send("qq\t\r" + edit("session.json") + "r")
+    t.wait("Saved session.json")
+    assert json.loads((directory / "session.json").read_text())["connected"] == 12
+    t.send("qq\t\r" + edit(ref) + "\t\t" + edit("digest.md") + "r")
+    t.wait("Saved digest.md")
+    t.send("qq\t\r" + edit(ref) + "\t" + edit("metrics.txt") + "r")
+    t.wait("Saved metrics.txt")
+    assert "wsgator_" in (directory / "metrics.txt").read_text()
+    t.send("3")
+    t.wait("SESSION LOGBOOK")
+    assert t.raw.count(b"\x1b[?1049h") == 1
+    assert b"\x1b[?1049l" not in t.raw
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--screenshots", type=Path)
@@ -151,6 +206,7 @@ def main():
             terminal.send("3")
             terminal.wait("SESSION LOGBOOK")
             terminal.screenshot(args.screenshots, "sessions")
+            exercise_tools(terminal, directory)
             terminal.send("\r")
             terminal.wait("ARCHIVED")
             terminal.resize(80, 24)
@@ -185,7 +241,7 @@ def main():
             settings = json.loads(profile.read_text())
             assert settings["connections"] == "12", "demo overwrote the user's profile"
             assert settings["load_profile"] == "ramp:750ms", settings
-            print("TUI smoke passed: default launch, editing, live telemetry, completion, JSON export, history, rerun, stop, resize, help, local demo, OS interrupt, terminal restoration.")
+            print("TUI smoke passed: default launch, editing, live telemetry, completion, JSON export, integrated tools, history, rerun, stop, resize, help, local demo, OS interrupt, terminal restoration.")
     finally:
         if terminal is not None:
             terminal.close()

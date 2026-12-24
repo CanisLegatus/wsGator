@@ -8,7 +8,7 @@ use clap::{ArgMatches, parser::ValueSource};
 use crossterm::{
     event::{
         DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-        Event, EventStream, KeyEventKind, MouseButton, MouseEventKind,
+        Event, EventStream, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
     },
     execute,
 };
@@ -61,6 +61,22 @@ impl Drop for Running {
 
 /// A persistent control deck. No-argument launches and `wsgator tui` share this entry.
 pub async fn run(no_profile: bool, overrides: Option<&ArgMatches>) -> Result<(), String> {
+    run_with_tools(no_profile, overrides, None).await
+}
+
+/// Additional operations hosted inside the deck's terminal and event loop.
+pub trait ToolPanel {
+    fn open(&mut self, url: &str, report: Option<std::sync::Arc<crate::report::Report>>);
+    fn draw(&mut self, frame: &mut ratatui::Frame, area: ratatui::layout::Rect);
+    /// Return false to restore the previously selected load tab.
+    fn event(&mut self, event: Event) -> bool;
+    fn editing(&self) -> bool;
+}
+pub async fn run_with_tools(
+    no_profile: bool,
+    overrides: Option<&ArgMatches>,
+    tools: Option<&mut dyn ToolPanel>,
+) -> Result<(), String> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err("Interactive mode needs a terminal. Run `wsgator --help` for headless commands or `wsgator tui` in a terminal.".into());
     }
@@ -71,6 +87,7 @@ pub async fn run(no_profile: bool, overrides: Option<&ArgMatches>) -> Result<(),
         seed(&mut draft, matches);
     }
     let mut app = State::new(draft);
+    app.tools_enabled = tools.is_some();
     if let Err(error) = loaded {
         app.notice = error;
     }
@@ -83,6 +100,7 @@ pub async fn run(no_profile: bool, overrides: Option<&ArgMatches>) -> Result<(),
         &mut running,
         &mut demo,
         &profile,
+        tools,
     )
     .await;
     // Always drain before restoring the screen, including terminal/input I/O failures.
@@ -93,7 +111,8 @@ pub async fn run(no_profile: bool, overrides: Option<&ArgMatches>) -> Result<(),
     if let Some(demo) = &mut demo {
         demo.shutdown().await;
     }
-    if !app.demo_mode
+    if app.save_profile
+        && !app.demo_mode
         && app.draft.config().is_ok()
         && let Err(error) = profile.save(&app.draft)
     {
@@ -109,6 +128,7 @@ async fn drive(
     running: &mut Option<Running>,
     demo: &mut Option<demo::Demo>,
     profile: &Profile,
+    mut tools: Option<&mut dyn ToolPanel>,
 ) -> Result<(), String> {
     let mut events = EventStream::new();
     let mut tick = interval(Duration::from_millis(100));
@@ -116,6 +136,7 @@ async fn drive(
     let signal = tokio::signal::ctrl_c();
     tokio::pin!(signal);
     let mut signal_received = false;
+    let mut exports = tokio::task::JoinSet::<Result<PathBuf, String>>::new();
     loop {
         if let Some(current) = running.as_mut() {
             if current.updates.has_changed().unwrap_or(true) {
@@ -129,16 +150,42 @@ async fn drive(
                         .await
                         .unwrap_or_else(|e| Err(format!("Load task failed: {e}"))),
                 );
+                if let Some(report) = app.report.clone()
+                    && let Some(path) = app.active_config.as_ref().and_then(|c| c.json.clone())
+                {
+                    exports.spawn_blocking(move || export(&report, path));
+                }
                 if app.quit_when_done {
-                    return Ok(());
+                    break;
                 }
             }
         }
         terminal
-            .draw(|frame| view::draw(frame, app))
+            .draw(|frame| {
+                view::draw(frame, app);
+                if app.tools_active
+                    && !app.tools_hit.is_empty()
+                    && let Some(panel) = tools.as_deref_mut()
+                {
+                    let top = app.tools_hit.bottom();
+                    panel.draw(
+                        frame,
+                        ratatui::layout::Rect::new(
+                            1,
+                            top,
+                            frame.area().width - 2,
+                            frame.area().height - top,
+                        ),
+                    );
+                }
+            })
             .map_err(|e| format!("Cannot draw terminal: {e}"))?;
         let action = tokio::select! {
             event = events.next() => match event {
+                Some(Ok(Event::Key(key))) if key.kind==KeyEventKind::Release=>Action::None,
+                Some(Ok(Event::Key(key))) if key.code==KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)=>app.key(key),
+                Some(Ok(Event::Key(key))) if key.code==KeyCode::F(6) && app.phase.busy()=>app.key(key),
+                Some(Ok(event)) if app.tools_enabled && !app.help && app.edit.is_none() && panel_event(&event,app,&mut tools)=>Action::None,
                 Some(Ok(Event::Key(key))) if key.kind != KeyEventKind::Release => app.key(key),
                 Some(Ok(Event::Paste(text))) => { app.paste(&text); Action::None }
                 Some(Ok(Event::Mouse(event))) if !app.help && app.edit.is_none() => {
@@ -166,6 +213,14 @@ async fn drive(
                 Some(Err(e)) => return Err(format!("Terminal input failed: {e}")),
                 None => return Err("Terminal input closed".into()),
             },
+            Some(saved)=exports.join_next(),if !exports.is_empty()=>{
+                app.notice=match saved{
+                    Ok(Ok(path))=>format!("Saved {}",path.display()),
+                    Ok(Err(e))=>format!("Export failed: {e}"),
+                    Err(e)=>format!("Export task failed: {e}"),
+                };
+                Action::None
+            }
             _ = tick.tick() => Action::None,
             result = &mut signal, if !signal_received => {
                 signal_received = true;
@@ -175,7 +230,7 @@ async fn drive(
         };
         match action {
             Action::None => (),
-            Action::Quit => return Ok(()),
+            Action::Quit => break,
             Action::Stop => {
                 if let Some(current) = running {
                     current.stop.cancel();
@@ -183,10 +238,12 @@ async fn drive(
             }
             Action::Export => {
                 if let Some(report) = app.selected_report() {
-                    match export(&report) {
-                        Ok(path) => app.notice = format!("Saved {}", path.display()),
-                        Err(error) => app.notice = format!("Export failed: {error}"),
-                    }
+                    let stamp = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_nanos();
+                    let path = PathBuf::from(format!("wsgator-report-{stamp}.json"));
+                    exports.spawn_blocking(move || export(&report, path));
                 } else {
                     app.notice =
                         "No report yet. Wait for a mission to finish before exporting.".into();
@@ -225,6 +282,10 @@ async fn drive(
             }
         }
     }
+    while let Some(result) = exports.join_next().await {
+        result.map_err(|e| e.to_string())??;
+    }
+    Ok(())
 }
 fn launch(
     app: &mut State,
@@ -234,10 +295,13 @@ fn launch(
     is_demo: bool,
 ) {
     config.progress = false;
-    config.json = None;
+
     app.begin(config.clone());
     app.demo_mode = is_demo;
-    if !is_demo && let Err(error) = profile.save(&app.draft) {
+    if app.save_profile
+        && !is_demo
+        && let Err(error) = profile.save(&app.draft)
+    {
         app.notice = error;
     }
     let stop = CancellationToken::new();
@@ -249,12 +313,7 @@ fn launch(
     });
 }
 
-fn export(report: &crate::report::Report) -> Result<PathBuf, String> {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_nanos();
-    let path = PathBuf::from(format!("wsgator-report-{stamp}.json"));
+fn export(report: &crate::report::Report, path: PathBuf) -> Result<PathBuf, String> {
     let mut bytes = serde_json::to_vec_pretty(report).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
     let mut file = std::fs::OpenOptions::new()
@@ -319,3 +378,41 @@ fn seed(draft: &mut Draft, matches: &ArgMatches) {
 
 #[cfg(test)]
 mod tests;
+
+fn panel_event(event: &Event, app: &mut State, tools: &mut Option<&mut dyn ToolPanel>) -> bool {
+    let Some(panel) = tools.as_deref_mut() else {
+        return false;
+    };
+    let mut open = false;
+    match event {
+        Event::Key(key) if !app.tools_active || !panel.editing() => match key.code {
+            KeyCode::Char('4') => open = true,
+            KeyCode::Char('1'..='3') => {
+                app.tools_active = false;
+                return false;
+            }
+            _ => (),
+        },
+        Event::Mouse(m) if m.kind == MouseEventKind::Down(MouseButton::Left) => {
+            let pos = (m.column, m.row).into();
+            if app.tab_hits.iter().any(|(_, r)| r.contains(pos)) {
+                app.tools_active = false;
+                return false;
+            }
+            open = app.tools_hit.contains(pos);
+        }
+        _ => (),
+    }
+    if open {
+        if !app.tools_active {
+            panel.open(&app.draft.url, app.selected_report());
+            app.tools_active = true;
+        }
+        return true;
+    }
+    if app.tools_active {
+        app.tools_active = panel.event(event.clone());
+        return true;
+    }
+    false
+}

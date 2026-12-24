@@ -40,6 +40,8 @@ src/probe.rs
 src/recovery.rs
 src/report.rs
 src/sse_capture.rs
+src/tools.rs
+src/tools/picker.rs
 src/trend.rs
 src/tui/demo.rs
 src/tui/form.rs

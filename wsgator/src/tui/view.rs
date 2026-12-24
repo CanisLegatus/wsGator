@@ -95,6 +95,7 @@ pub fn draw(frame: &mut Frame, app: &mut State) {
     app.field_hits.clear();
     app.mode_hits.clear();
     app.tab_hits.clear();
+    app.tools_hit = Rect::default();
     if area.width < 72 || area.height < 24 {
         frame.render_widget(
             Paragraph::new(Text::from(vec![
@@ -121,6 +122,9 @@ pub fn draw(frame: &mut Frame, app: &mut State) {
     .split(outer);
     header(frame, app, regions[0]);
     navigation(frame, app, regions[1]);
+    if app.tools_active {
+        return;
+    }
     match app.tab {
         Tab::Configure => configure(frame, app, regions[2]),
         Tab::Telemetry => telemetry(frame, app, regions[2]),
@@ -171,12 +175,21 @@ fn header(frame: &mut Frame, app: &State, area: Rect) {
 }
 fn navigation(frame: &mut Frame, app: &mut State, area: Rect) {
     let chunks = Layout::horizontal([
-        Constraint::Length(22),
-        Constraint::Length(22),
-        Constraint::Length(22),
+        Constraint::Length(19),
+        Constraint::Length(19),
+        Constraint::Length(19),
         Constraint::Min(0),
     ])
     .split(area);
+    if app.tools_enabled {
+        app.tools_hit = chunks[3];
+        let style = if app.tools_active {
+            bold(BG).bg(CYAN)
+        } else {
+            bold(CYAN)
+        };
+        frame.render_widget(Paragraph::new(" 4  TOOLS ").style(style), chunks[3]);
+    }
     for (i, (tab, name)) in [
         (Tab::Configure, "CONFIGURE"),
         (Tab::Telemetry, "TELEMETRY"),
@@ -185,7 +198,7 @@ fn navigation(frame: &mut Frame, app: &mut State, area: Rect) {
     .into_iter()
     .enumerate()
     {
-        let style = if app.tab == tab {
+        let style = if !app.tools_active && app.tab == tab {
             bold(BG).bg(CYAN)
         } else {
             Style::default().fg(MUTED)
@@ -1139,13 +1152,13 @@ fn help(frame: &mut Frame, area: Rect) {
     let lines = vec![
         Line::from(Span::styled("MISSION CONTROL / KEYMAP", bold(CYAN))),
         Line::from(""),
-        Line::from("1 / 2 / 3       Configure / Telemetry / Sessions"),
+        Line::from("1 / 2 / 3 / 4   Configure / Telemetry / Sessions / Tools"),
         Line::from("Tab / ↑ / ↓     Focus a setting or select a session"),
         Line::from("← / → / m       Switch load behavior"),
         Line::from("Enter           Edit a setting / inspect a session"),
         Line::from("Ctrl+U          Clear the field being edited"),
         Line::from("Esc             Cancel editing / close this overlay"),
-        Line::from("a               Show advanced connection settings"),
+        Line::from("a  Advanced     p  Toggle profile saving"),
         Line::from("F5 / r          Launch or rerun the selected mission"),
         Line::from("d               Try a real local demo (no server setup)"),
         Line::from("x / F6          Stop and drain active clients"),

@@ -22,3 +22,10 @@ wsgator grpc tests/fixtures/sample-grpc-envelopes.bin
 The gRPC sample intentionally ends with an incomplete message, so it returns a
 nonzero verdict. The fixtures contain synthetic data. The diagnostic build does
 not include traffic generation commands. See LICENSE for GPL-3.0-or-later.
+
+## Full interactive build
+
+Install with `cargo install --path . --locked` and run `wsgator` in a terminal.
+Choose **4 Tools** for diagnostics, archive browsing, inspection, analysis,
+capture checks and export in the same control deck. Press **?** for help.
+Load testing requires permission from the service operator.

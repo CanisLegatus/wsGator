@@ -49,7 +49,7 @@ For reports, inspection, the local lab and a one-connection probe, download
 the diagnostic archive for your OS from [GitHub Releases](https://github.com/CanisLegatus/wsGator/releases)
 and verify its adjacent SHA-256 file. These unsigned builds are tested on the
 release runners. They do not include load generation; use a native source
-build for authorized load tests.
+build for authorized load tests and the integrated control deck.
 
 Requires Rust **1.88+** and a native build toolchain (a C compiler is needed for the TLS dependency). Release CI pins Rust **1.100.1**; a separate job tests the 1.88.0 minimum.
 
@@ -277,18 +277,50 @@ The application stays open after each mission. Press **`d`** for a local demo: w
 
 | Key | Action |
 | --- | --- |
-| `1` / `2` / `3` | Configure / Telemetry / Sessions |
+| `1` / `2` / `3` / `4` | Configure / Telemetry / Sessions / Tools |
 | `Tab`, `Shift+Tab`, `↑`, `↓` | Select a setting or session |
 | `←`, `→`, `m` | Switch load behavior on the Configure screen |
 | `Enter` | Edit a setting, accept an edit, or inspect a session |
 | `Ctrl+U` / `Esc` | Clear the edited field / cancel the edit |
-| `a` | Toggle advanced connection settings |
+| `a` | Toggle advanced connection settings and automatic JSON export |
+| `p` | Toggle future profile writes on Configure. A launch with `--no-profile` always disables profile access. |
 | `F5`, `r` | Start or rerun a mission |
 | `d` | Start a local demo |
 | `x`, `F6` | Stop the current mission and drain its clients |
 | `e` | Export selected results to `wsgator-report-<timestamp>.json` in the current directory |
 | `?`, `F1` | Open the keymap |
 | `q`, `Ctrl+C` | Drain active clients and exit |
+
+### Using Tools in the control deck
+
+Press **4** or click **Tools**. The menu, forms, archive and results share
+the running application's terminal and session history. Click a tool or use
+↑/↓ and Enter. In a form, Tab moves between fields, Enter edits a value or
+cycles a choice, Ctrl+U clears an edit and Esc goes back. Press **F5** or
+**r** to run. Press **?** for help. F6 stops a running load test from Tools.
+
+| Group | Operations |
+| --- | --- |
+| Diagnostics | Probe one authorized endpoint or run a healthy, wrong-event or wrong-ack Lab case |
+| Reports | Browse a directory, inspect a report against a baseline, or list a catalog with policy and problem filters |
+| Analysis | Check thresholds, compare 2–32 reports with Trend, or verify Recovery windows |
+| Protocols | Check saved SSE events and gRPC envelopes |
+| Export | Save the selected session as JSON, summarize reports as Markdown or export Prometheus metrics |
+
+Press **f** or **F2** on an input path to pick a file. Enter opens a
+directory or selects a file. Space selects the current directory for Browse
+or Catalog. In Browse, press **b** to mark a baseline, then Enter on another
+report. Tab switches inspector views. Esc returns to the archive.
+
+For Trend, pick files in order or type paths separated by `|`, baseline
+first. Choose one format among JSON, HTML and JUnit, or leave all off for
+text. HTML is descriptive and cannot be combined with a threshold.
+Set **save as** to a new path to write the result, or leave it blank to
+preview. A failed gate can still produce a report. Existing files are never
+replaced. For automatic load reports, use **Configure → a → Auto export
+JSON**. The destination is session-only. Choose a fresh name before rerunning.
+
+See the [CLI and control deck matrix](docs/test-coverage-matrix.md#cli-and-control-deck).
 
 Tabs, behavior cards, and fields are clickable. Mouse wheel navigation and bracketed paste are supported. Settings remain locked while a mission is running. The layout adapts to terminal resizing; minimum size is **72 × 24**, with **120 × 40** recommended for the full dashboard. Truecolor terminals display the dark neon theme; `NO_COLOR` is respected.
 
@@ -577,6 +609,7 @@ See [the product roadmap](ROADMAP.md) for milestones and release gates.
 
 - [x] Persistent interactive control deck, live charts, session logbook, and local demo
 - [x] Settings profiles and JSON export from the TUI
+- [x] Integrated diagnostics, report browsing, analysis, saved captures and export
 - [x] Flat-load CLI with Silent, Ping-pong, and paced Flood behaviors
 - [x] Verified TLS, headers, subprotocols, timeouts, and owned client tasks
 - [x] Terminal/JSON reporting and local integration tests
