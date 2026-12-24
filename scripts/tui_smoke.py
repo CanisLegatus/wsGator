@@ -38,7 +38,7 @@ class Terminal:
                    XDG_CONFIG_HOME=str(directory / "profile"))
         env.pop("NO_COLOR", None)
         self.process = subprocess.Popen(
-            [str(binaries / "wsgator")],
+            [str(binaries / "wsgator"), "tui", "--classic"],
             cwd=directory, env=env, stdin=self.slave, stdout=self.slave,
             stderr=self.slave, start_new_session=True,
             preexec_fn=lambda: fcntl.ioctl(self.slave, termios.TIOCSCTTY, 0),
@@ -84,8 +84,9 @@ class Terminal:
         from PIL import Image, ImageDraw, ImageFont
         directory.mkdir(parents=True, exist_ok=True)
         # Render the captured terminal cells, including the actual application colors.
-        font_file = subprocess.check_output(["fc-match", "-f", "%{file}", "IosevkaTerm NFM"], text=True)
-        bold_file = subprocess.check_output(["fc-match", "-f", "%{file}", "IosevkaTerm NFM:style=Bold"], text=True)
+        family = os.environ.get("WSGATOR_SCREEN_FONT", "DejaVu Sans Mono")
+        font_file = subprocess.check_output(["fc-match", "-f", "%{file}", family], text=True)
+        bold_file = subprocess.check_output(["fc-match", "-f", "%{file}", family + ":style=Bold"], text=True)
         font, bold = ImageFont.truetype(font_file, 16), ImageFont.truetype(bold_file, 16)
         cell_w, cell_h, pad = 10, 22, 24
         image = Image.new("RGB", (self.screen.columns*cell_w+2*pad, self.screen.lines*cell_h+2*pad), "#080d16")
@@ -241,7 +242,7 @@ def main():
             settings = json.loads(profile.read_text())
             assert settings["connections"] == "12", "demo overwrote the user's profile"
             assert settings["load_profile"] == "ramp:750ms", settings
-            print("TUI smoke passed: default launch, editing, live telemetry, completion, JSON export, integrated tools, history, rerun, stop, resize, help, local demo, OS interrupt, terminal restoration.")
+            print("TUI smoke passed: direct launch, editing, live telemetry, completion, JSON export, integrated tools, history, rerun, stop, resize, help, local demo, OS interrupt, terminal restoration.")
     finally:
         if terminal is not None:
             terminal.close()

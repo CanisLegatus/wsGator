@@ -719,7 +719,11 @@ mod tests {
     #[test]
     fn every_diagnostic_has_a_form_and_all_fields_round_trip() {
         let commands = with_diagnostic_commands(Command::new("test"));
-        let expected: BTreeSet<_> = commands.get_subcommands().map(|c| c.get_name()).collect();
+        let expected: BTreeSet<_> = commands
+            .get_subcommands()
+            .map(|c| c.get_name())
+            .filter(|name| *name != "bench")
+            .collect();
         let forms = forms();
         let actual: BTreeSet<_> = forms
             .iter()

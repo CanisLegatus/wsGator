@@ -48,6 +48,11 @@ fn report(p95: f64) -> Value {
         "pong_timeout_seconds": 0.5,
         "ping_rtt": { "samples": 5, "p95_ms": p95 },
         "target": "ws://localhost/?test=not-for-output",
+        "connect_concurrency": 1,
+        "connect_timeout_seconds": 1.0,
+        "write_timeout_seconds": 1.0,
+        "close_timeout_seconds": 1.0,
+        "max_message_bytes": 1024,
     })
 }
 
@@ -174,4 +179,38 @@ fn rejects_bad_fields_without_echoing_report_contents() {
     let out = Fixture::new(&invalid).check(&["--max-errors", "0"]);
     code(&out, 2);
     assert!(!String::from_utf8_lossy(&out.stderr).contains("sensitive-from-malformed-report"));
+}
+
+#[test]
+fn distinguishes_missed_load_from_zero_recorded_errors() {
+    let mut run = report(10.0);
+    run["behavior"] = json!("flood-text");
+    run["missed_send_slots"] = json!(4u64);
+    let out = Fixture::new(&run).check(&["--max-errors", "0"]);
+    code(&out, 1);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("4 missed send slots"));
+}
+
+#[test]
+fn regression_baseline_cannot_compare_different_endpoints_or_write_timeouts() {
+    let mut run = report(10.0);
+    run["write_timeout_seconds"] = json!(5.0);
+    let current = Fixture::new(&run);
+    for (field, value) in [
+        ("target", json!("ws://localhost/nonmatching-path")),
+        ("write_timeout_seconds", json!(1.0)),
+    ] {
+        let mut baseline = run.clone();
+        baseline[field] = value;
+        let baseline = Fixture::new(&baseline);
+        code(
+            &current.check(&[
+                "--baseline",
+                baseline.0.to_str().unwrap(),
+                "--max-ping-p95-increase-pct",
+                "20",
+            ]),
+            2,
+        );
+    }
 }

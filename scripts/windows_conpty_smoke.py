@@ -1,4 +1,4 @@
-"""Smoke-test the offline archive and inspector using Windows ConPTY."""
+"""Smoke-test offline archives or the diagnostic workbench using Windows ConPTY."""
 
 import argparse
 import codecs
@@ -176,7 +176,7 @@ def conpty(argv):
             return os.read(output_r, min(available.value, 4096)) if available.value else b""
 
         def send(keys):
-            # The entire key sequence is seven bytes, below the pipe's capacity.
+            # The test sends short key sequences and at most one local path.
             if os.write(input_w, keys) != len(keys):
                 raise RuntimeError("short ConPTY input write")
 
@@ -190,7 +190,7 @@ def conpty(argv):
         yield read, send, status
 
 
-def exercise(read, send, status):
+def exercise(read, send, status, workbench_wav=None):
     import pyte
 
     screen = pyte.Screen(COLS, ROWS)
@@ -221,13 +221,41 @@ def exercise(read, send, status):
                 time.sleep(0.02)
         raise RuntimeError(f"timed out waiting for {markers!r}")
 
-    expect("ARCHIVE", *REPORTS)
-    send(b"b")
-    expect("Base #1")
-    send(b"\x1b[B\r")
-    expect("OFFLINE INSPECTOR", "52.000", "40.000")
-    send(b"2")
-    expect("Error group")
+    if workbench_wav is None:
+        expect("ARCHIVE", *REPORTS)
+        send(b"b")
+        expect("Base #1")
+        send(b"\x1b[B\r")
+        expect("OFFLINE INSPECTOR", "52.000", "40.000")
+        send(b"2")
+        expect("Error group")
+    else:
+        def replace(default, value):
+            send(b"\x15" + b"\x7f" * len(default) + value.encode("utf-8") + b"\r")
+
+        expect("[1] Bench", "[2] Tools", "[3] Sessions", "DIAGNOSTIC")
+        send(b"\t\r")
+        expect("Duration (seconds)")
+        replace("", "4")
+        send(b"s")
+        expect("Actual")
+        expect("Session saved #1: Pass")
+        send(b"m")
+        expect("Music", "WAV path")
+        send(b"\r")
+        expect("WAV path")
+        replace("bass-demo.wav", str(workbench_wav))
+        send(b"\t\r")
+        expect("Off (silent analysis)")
+        send(b"s")
+        expect("Bass", "Actual", "Bench active")
+        expect("Session saved #2: Pass")
+        send(b"3")
+        expect("Session logbook", "Music")
+        send(b"2g")
+        expect("Choose a diagnostic tool", "Inspect report")
+        send(b"\r")
+        expect("Optional baseline path")
     send(b"q")
     deadline = time.monotonic() + TIMEOUT
     while time.monotonic() < deadline:
@@ -241,8 +269,15 @@ def exercise(read, send, status):
     raise RuntimeError("wsgator did not exit after q")
 
 
-def smoke(executable):
+def smoke(executable, workbench=False):
     with TemporaryDirectory(prefix="wsgator-conpty-") as directory:
+        if workbench:
+            from bench_demo import demo_wav
+            track = Path(directory) / "bass.wav"
+            track.write_bytes(demo_wav())
+            with conpty([str(executable)]) as terminal:
+                exercise(*terminal, workbench_wav=track.resolve())
+            return
         for name in REPORTS:
             shutil.copyfile(ROOT / "docs" / "examples" / name, Path(directory) / name)
         with conpty([str(executable), "browse", directory]) as terminal:
@@ -253,6 +288,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", nargs="?", type=Path,
                         default=ROOT / "target" / "debug" / "wsgator.exe")
+    parser.add_argument("--workbench", action="store_true", help="check the unified diagnostic UI")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("requires native Windows with ConPTY")
@@ -260,10 +296,11 @@ def main():
     if exe.suffix.lower() != ".exe" or not exe.is_file():
         parser.error("expected a built native wsgator.exe")
     try:
-        smoke(exe)
+        smoke(exe, args.workbench)
     except (ImportError, OSError, RuntimeError) as error:
         parser.exit(1, f"ConPTY smoke failed: {error}\n")
-    print("ConPTY smoke passed: archive, baseline, inspector, errors tab, quit.")
+    print("ConPTY workbench passed: profile, WAV, live chart, sessions and tools, quit."
+          if args.workbench else "ConPTY smoke passed: archive, baseline, inspector, errors tab, quit.")
 
 
 if __name__ == "__main__":

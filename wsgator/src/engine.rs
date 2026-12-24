@@ -155,11 +155,6 @@ async fn run_inner(
             shutdown.clone(),
         ));
     };
-    if !phased {
-        for id in 0..plan.connections {
-            spawn(&mut tasks, id);
-        }
-    }
     let mut phases = Vec::new();
     let mut scheduled = plan.phases.iter().copied();
     let mut phase = scheduled.next();
@@ -170,9 +165,11 @@ async fn run_inner(
     // Keep the configured observation window even if every connection fails early.
     loop {
         let phase_end = phase.map_or(deadline, |phase| started + phase.end());
+        let target = phase.map_or(plan.connections, |phase| phase.target);
         let admission = phase
             .filter(|phase| next_client < phase.target)
-            .map(|phase| started + phase.admission_time(next_client));
+            .map(|phase| started + phase.admission_time(next_client))
+            .or_else(|| (!phased && next_client < target).then_some(started));
         tokio::select! {
             biased;
             _ = stop.cancelled() => break,
@@ -206,12 +203,11 @@ async fn run_inner(
                     sleep_until(at).await;
                 }
             }, if admission.is_some() => {
-                let phase = phase.unwrap();
                 let elapsed = started.elapsed();
-                if elapsed < phase.end() {
+                if started + elapsed < phase_end {
                     // Batch only slots already due and return to select between batches.
                     for _ in 0..256 {
-                        if next_client == phase.target || phase.admission_time(next_client) > elapsed {
+                        if next_client == target || phase.is_some_and(|p| p.admission_time(next_client) > elapsed) {
                             break;
                         }
                         spawn(&mut tasks, next_client);
@@ -258,6 +254,9 @@ async fn run_inner(
     }
     let mut target = url::Url::parse(&config.url).map_err(|e| e.to_string())?;
     target.set_query(None);
+    target.set_fragment(None);
+    let _ = target.set_username("");
+    let _ = target.set_password(None);
     let (behavior, rate, ping_interval, pong_timeout) = match &config.behavior {
         Behavior::Silent => ("silent", None, None, None),
         Behavior::PingPong { interval, timeout } => (

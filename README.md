@@ -43,12 +43,81 @@ The workspace includes a persistent Ratatui + Crossterm interface, a single-mach
 
 All modes support `ws://`, verified `wss://`, custom HTTP headers, a WebSocket subprotocol, bounded shutdown, terminal summaries, and JSON reports. Each client owns its connection until shutdown completes; there are no detached reader or writer tasks.
 
+## Unified terminal Workbench
+
+Run `wsgator` in a terminal (or `wsgator tui`). No CLI subcommands are needed for
+the interactive experience. Run `wsgator --help` for scriptable equivalents.
+
+| View | What it does |
+| --- | --- |
+| **1 · Bench** | Pick any of the nine profiles or choose Music/Replay. Edit duration, browse a local WAV or JSON plan, and watch bass, plan and measured message rate update live. |
+| **2 · Tools** | Inspect, browse/catalog, contract lab, policy checks, Prometheus metrics, Markdown digest, trend/regression gates, recovery, SSE/gRPC inspection, and the explicitly authorized one-connection probe. |
+| **3 · Sessions** | Review results, export without overwriting an existing file, save a plan, or replay a benchmark directly without its original recording. |
+
+Use **Tab** to focus, **Enter** to edit/select, **m** to change mode, **g** for the
+tool list, **b** to browse the matching local files, **s** to start and **x** to
+stop. The main buttons and tabs can also be clicked. Navigate Sessions with the
+arrow keys and scroll the result with Page Up/Page Down. The recording never
+becomes a payload; the bench sends only a bounded echo to its own loopback
+fixture. The diagnostic build does not provide external load generation.
+
+The full build has **d · Native deck**, which opens the original
+authorized native load controls and returns to Workbench on quit. Launch that
+deck directly with `wsgator tui --classic` (or any of its existing options).
+
+## Local benchmark and music demo
+
+The downloadable diagnostics build includes the built-in bench. The bench connects
+only to its own numeric loopback listener: one connection and one in-flight 4-byte
+echo, no configurable address, payload or concurrency. A run uses at most
+20 scheduled messages/s and lasts at most 120 seconds. It is not a measurement
+of production capacity. The native workload modes have their own settings.
+
+```sh
+wsgator bench profile steps --seconds 12
+wsgator bench profile peak-recovery --json
+wsgator bench profile reconnect --json
+wsgator bench profile soak --seconds 60 --json
+wsgator bench music bass-demo.wav --save-plan demo.json
+wsgator bench replay demo.json --json
+```
+
+Profiles: `flat`, `ramp` (up then down), `steps` (rising then falling),
+`peak-recovery`, `wave`, `log`, `exp`, `soak`, and `reconnect`.
+The requested number is total **application messages per second**. Rows are
+250 ms windows, so the actual sampled rate is the count in that window times
+four. Overdue slots are recorded, not queued for a later burst. `--quiet`
+hides the live chart; `--json` does not mix the chart into the JSON.
+
+`bass-demo.wav` in the archive is an original four-second silence/bass/silence
+fixture. For your own tracks, use mono/stereo 16-bit PCM WAV (8–48 kHz, up to 120 s).
+The app extracts 44–156 Hz locally and normalizes bass levels across the track.
+No song or file name is sent over the socket or written to the replay. Playback
+requires `ffplay` from FFmpeg on PATH, with a working local audio device;
+`--no-audio` works without FFmpeg. The graph starts against ffplay's initial audio
+clock; it is not intended as sample-accurate synchronization. Music changes only
+the rate, not the payload or connections. Incomplete final windows are ignored
+rather than loaded past the track. `--save-plan` preserves the scheduled curve
+for replay and refuses to overwrite an existing file.
+
+A synthetic reconnect asks the built-in fixture to send a close frame once and
+measures the next successful local handshake. Peak recovery reports the first
+two complete healthy post-peak windows, not a remote outage. Soak measures
+early and late loopback RTT and echoed throughput at a fixed rate over 30–120 s.
+These are fixture results, not evidence about multi-hour server endurance.
+
+Ctrl+C closes the fixture and stops playback (status 130). Saved reports
+distinguish a pass, incomplete offered load, fixture errors and playback errors.
+Legacy Flood also classifies missed send slots as unmet load. As before, only
+compare recorded baseline settings and separately check that the environment,
+credentials, headers and CA parameters were equivalent.
+
 ## Install
 
 For reports, inspection, the local lab and a one-connection probe, download
 the diagnostic archive for your OS from [GitHub Releases](https://github.com/CanisLegatus/wsGator/releases)
 and verify its adjacent SHA-256 file. These unsigned builds are tested on the
-release runners. They do not include load generation; use a native source
+release runners. They do not include external load generation; use the wsgator-full
 build for authorized load tests and the integrated control deck.
 
 Requires Rust **1.88+** and a native build toolchain (a C compiler is needed for the TLS dependency). Release CI pins Rust **1.100.1**; a separate job tests the 1.88.0 minimum.
@@ -258,16 +327,18 @@ observations, not a benchmark, and the lab JSON is separate from load report
 schema v1. See the [coverage matrix](docs/test-coverage-matrix.md) for what the
 modes and profiles do and do not verify.
 
-## Interactive control deck
+## Native load control deck (full source build)
+
+Choose **`d`** in Workbench to enter the native deck, or start it directly:
 
 ```sh
 cd wsGator
-cargo run --release
+cargo run --release -- tui --classic
 # Or, after installation:
-wsgator
+wsgator tui --classic
 ```
 
-The application stays open after each mission. Press **`d`** for a local demo: wsGator starts an owned loopback echo server and sends real WebSocket traffic through it. No second terminal or external service is needed. Demo settings do not replace your saved profile.
+The native deck stays open after each mission. Press **`d`** inside it for a local demo: wsGator starts an owned loopback echo server and sends real WebSocket traffic through it. No second terminal or external service is needed. Demo settings do not replace your saved profile.
 
 ![wsGator live control deck](docs/assets/tui-telemetry.png)
 
@@ -293,7 +364,7 @@ The application stays open after each mission. Press **`d`** for a local demo: w
 
 ### Using Tools in the control deck
 
-Press **4** or click **Tools**. The menu, forms, archive and results share
+From Workbench press **d**, then press **4** or click **Tools**. The menu, forms, archive and results share
 the running application's terminal and session history. Click a tool or use
 ↑/↓ and Enter. In a form, Tab moves between fields, Enter edits a value or
 cycles a choice, Ctrl+U clears an edit and Esc goes back. Press **F5** or

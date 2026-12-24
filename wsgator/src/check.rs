@@ -50,6 +50,15 @@ pub(crate) struct Policy {
 #[derive(Deserialize)]
 struct Report {
     schema_version: u32,
+    target: Option<String>,
+    connect_concurrency: Option<u32>,
+    connect_timeout_seconds: Option<f64>,
+    write_timeout_seconds: Option<f64>,
+    close_timeout_seconds: Option<f64>,
+    max_message_bytes: Option<u32>,
+    subprotocol: Option<String>,
+    #[serde(default)]
+    missed_send_slots: u64,
     behavior: String,
     requested_connections: u64,
     connected: u64,
@@ -134,7 +143,28 @@ impl Report {
     }
 
     fn same_ping_settings(&self, other: &Self) -> bool {
-        self.behavior == "ping-pong"
+        let endpoint = |value: &Option<String>| {
+            let mut url = url::Url::parse(value.as_deref()?).ok()?;
+            url.set_query(None);
+            url.set_fragment(None);
+            let _ = url.set_username("");
+            let _ = url.set_password(None);
+            Some(url)
+        };
+        endpoint(&self.target).is_some()
+            && endpoint(&self.target) == endpoint(&other.target)
+            && self.connect_concurrency.is_some()
+            && self.connect_concurrency == other.connect_concurrency
+            && self.connect_timeout_seconds.is_some()
+            && self.connect_timeout_seconds == other.connect_timeout_seconds
+            && self.write_timeout_seconds.is_some()
+            && self.write_timeout_seconds == other.write_timeout_seconds
+            && self.close_timeout_seconds.is_some()
+            && self.close_timeout_seconds == other.close_timeout_seconds
+            && self.max_message_bytes.is_some()
+            && self.max_message_bytes == other.max_message_bytes
+            && self.subprotocol == other.subprotocol
+            && self.behavior == "ping-pong"
             && other.behavior == "ping-pong"
             && self.requested_connections == other.requested_connections
             && self.configured_duration_seconds == other.configured_duration_seconds
@@ -249,6 +279,12 @@ impl Check {
         let ping = report.ping_p95();
         let mut failures =
             policy.absolute_failures(report.interrupted, report.connected, error_count, ping);
+        if report.missed_send_slots > 0 {
+            failures.push(format!(
+                "planned load not achieved: {} missed send slots",
+                report.missed_send_slots
+            ));
+        }
         if let (Some(baseline), Some(max)) = (&self.baseline, policy.max_ping_p95_increase_pct) {
             let baseline = Report::read(baseline).map_err(|e| format!("baseline: {e}"))?;
             if baseline.interrupted
