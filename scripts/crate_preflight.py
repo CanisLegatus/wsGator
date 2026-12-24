@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the wsgator crate and its installed diagnostic CLI using a warm Cargo cache."""
+"""Verify the wsgator crate and its installed wsGator binary using a warm Cargo cache."""
 
 import json
 import os
@@ -46,6 +46,7 @@ src/trend.rs
 src/tui/demo.rs
 src/tui/form.rs
 src/tui/mod.rs
+src/tui/scenario.rs
 src/tui/state.rs
 src/tui/tests.rs
 src/tui/view.rs
@@ -131,15 +132,10 @@ def smoke(binary, fixture_root, directory, version):
     require(version_output == f"wsgator {version}", "unexpected installed version")
 
     help_text = run(binary, "--help", cwd=directory).stdout
-    require("diagnostic container (no load generation)" in help_text,
-            "installed binary did not identify itself as the diagnostic CLI")
-    require("--url" not in help_text and "--connections" not in help_text,
-            "installed CLI advertises load options")
-    for name in ("silent", "ping-pong", "flood", "tui"):
-        # --help also keeps the check inert if a command is accidentally enabled.
-        rejected = run(binary, name, "--help", cwd=directory, expected=2)
-        require(f"unrecognized subcommand '{name}'" in rejected.stderr,
-                f"diagnostic CLI did not reject {name} as an unknown command")
+    for flag in ("--url", "--connections", "--load-profile"):
+        require(flag in help_text, f"installed CLI lacks {flag}")
+    for command in ("silent", "ping-pong", "flood", "tui"):
+        run(binary, command, "--help", cwd=directory)
 
     baseline, regression, capture = FIXTURES
     html = run(binary, "trend", "--html", baseline, regression, cwd=directory).stdout
@@ -195,17 +191,17 @@ def preflight():
         print(f"Verified {archive.name} ({len(listing)} files):", flush=True)
         print("\n".join(sorted(listing)), flush=True)
 
-        run("cargo", "test", "--locked", "--offline", "--features", "diagnostic-container",
+        run("cargo", "test", "--locked", "--offline",
             "--test", "archive_cli", "--test", "trend_cli", "--test", "grpc_cli",
             "--test", "sse_cli", "--target-dir", cache or package_target, cwd=crate, timeout=900)
 
         install_root = work / "install"
         run("cargo", "install", "--path", crate, "--locked", "--offline", "--root", install_root,
-            "--no-default-features", "--features", "diagnostic-container", "--bin", "wsgator",
+            "--no-default-features", "--bin", "wsgator",
             "--target-dir", cache or package_target, cwd=work, timeout=900)
         binary = install_root / "bin" / ("wsgator.exe" if os.name == "nt" else "wsgator")
         smoke(binary, crate / "tests" / "fixtures", work / "smoke", version)
-    print(f"wsgator {version}: isolated diagnostic install and offline CLI checks passed")
+    print(f"wsgator {version}: isolated install and offline CLI checks passed")
 
 
 if __name__ == "__main__":

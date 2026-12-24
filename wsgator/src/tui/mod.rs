@@ -1,5 +1,6 @@
 mod demo;
 mod form;
+mod scenario;
 mod state;
 mod view;
 
@@ -138,6 +139,9 @@ async fn drive(
     let mut signal_received = false;
     let mut exports = tokio::task::JoinSet::<Result<PathBuf, String>>::new();
     loop {
+        if let Some(builder) = &mut app.builder {
+            builder.poll().await;
+        }
         if let Some(current) = running.as_mut() {
             if current.updates.has_changed().unwrap_or(true) {
                 app.observe(current.updates.borrow_and_update().clone());
@@ -163,6 +167,12 @@ async fn drive(
         terminal
             .draw(|frame| {
                 view::draw(frame, app);
+                if let Some(builder) = &app.builder {
+                    if frame.area().height >= 24 && frame.area().width >= 72 {
+                        builder.draw(frame);
+                    }
+                    return;
+                }
                 if app.tools_active
                     && !app.tools_hit.is_empty()
                     && let Some(panel) = tools.as_deref_mut()
@@ -185,10 +195,10 @@ async fn drive(
                 Some(Ok(Event::Key(key))) if key.kind==KeyEventKind::Release=>Action::None,
                 Some(Ok(Event::Key(key))) if key.code==KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)=>app.key(key),
                 Some(Ok(Event::Key(key))) if key.code==KeyCode::F(6) && app.phase.busy()=>app.key(key),
-                Some(Ok(event)) if app.tools_enabled && !app.help && app.edit.is_none() && panel_event(&event,app,&mut tools)=>Action::None,
+                Some(Ok(event)) if app.tools_enabled && !app.help && app.edit.is_none() && app.builder.is_none() && panel_event(&event,app,&mut tools)=>Action::None,
                 Some(Ok(Event::Key(key))) if key.kind != KeyEventKind::Release => app.key(key),
                 Some(Ok(Event::Paste(text))) => { app.paste(&text); Action::None }
-                Some(Ok(Event::Mouse(event))) if !app.help && app.edit.is_none() => {
+                Some(Ok(Event::Mouse(event))) if !app.help && app.edit.is_none() && app.builder.is_none() => {
                     let point = (event.column, event.row).into();
                     match event.kind {
                         MouseEventKind::Down(MouseButton::Left) => {

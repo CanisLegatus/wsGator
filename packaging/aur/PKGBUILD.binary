@@ -1,0 +1,17 @@
+pkgname=wsgator-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='WebSocket load testing with a terminal interface'
+arch=('x86_64')
+url='https://github.com/CanisLegatus/wsGator'
+license=('GPL-3.0-or-later')
+depends=('glibc' 'gcc-libs')
+makedepends=('unzip')
+provides=("wsgator=$pkgver")
+conflicts=('wsgator')
+source=("wsgator-${pkgver}-linux-x86_64.zip::${url}/releases/download/v${pkgver}/wsgator-${pkgver}-linux-x86_64.zip")
+sha256sums=('@DIGEST@')
+
+package() {
+    install -Dm755 "$srcdir/wsgator" "$pkgdir/usr/bin/wsgator"
+}

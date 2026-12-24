@@ -143,7 +143,9 @@ impl Field {
             Self::Duration => {
                 "Flat observation window or ramp hold time. Steps specify their own durations."
             }
-            Self::LoadProfile => "Empty for flat load. Try ramp:10s or 100@5s,200@10s.",
+            Self::LoadProfile => {
+                "Press s to build a scenario. Also accepts ramp:10s or 100@5s,200@10s."
+            }
             Self::Interval => "Delay between Ping frames. At most one Ping is in flight.",
             Self::PongTimeout => "Fail a client if its matching Pong does not arrive in time.",
             Self::Rate => "Per-client target; backpressure skips slots without catch-up bursts.",

@@ -265,7 +265,7 @@ fn with_diagnostic_commands(root: Command) -> Command {
 async fn main() -> ExitCode {
     let first = std::env::args_os().nth(1);
     match first.as_deref().and_then(std::ffi::OsStr::to_str) {
-        Some("check") => return check_result(direct_args("check")).emit(),
+        Some("check") => return check_result(direct_args("check"), None).emit(),
         Some("metrics") => return metrics(direct_args("metrics")).emit(),
         Some("digest") => return digest_result(direct_args("digest")).emit(),
         Some("inspect") => {
@@ -438,8 +438,8 @@ impl Output {
         ExitCode::from(self.code)
     }
 }
-fn check_result(options: check::Check) -> Output {
-    match options.evaluate() {
+fn check_result(options: check::Check, selected: Option<&[u8]>) -> Output {
+    match options.evaluate(selected) {
         Ok(f) if f.is_empty() => Output::report(
             "PASS: report meets all requested thresholds\n".into(),
             false,

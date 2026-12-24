@@ -20,13 +20,13 @@ pub struct Config {
     /// Target WebSocket URL (ws:// or wss://)
     #[arg(short, long, global = true, default_value = "ws://127.0.0.1:9001", value_parser = parse_url)]
     pub url: String,
-    /// Number of clients for flat load or a ramp; stepped profiles specify their own targets
+    /// Number of clients for flat load or a ramp; steps and scenarios specify their own targets
     #[arg(short = 'c', long, alias = "connection-number", global = true, default_value = "100", value_parser = clap::value_parser!(u32).range(1..=1_000_000))]
     pub connections: u32,
     /// Flat observation window or ramp hold duration (e.g. 30s, 2m)
     #[arg(short = 'd', long, global = true, default_value = "30s", value_parser = parse_duration)]
     pub duration: Duration,
-    /// ramp:10s or increasing steps such as 100@5s,200@10s (steps set targets and durations)
+    /// ramp:10s, steps like 100@5s,200@10s, or scenario:hold:10@5s:ping,ramp:20@5s:flood/10
     #[arg(long, global = true)]
     pub load_profile: Option<LoadProfile>,
     /// Maximum simultaneous handshakes

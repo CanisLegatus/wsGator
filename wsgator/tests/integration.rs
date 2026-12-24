@@ -997,3 +997,19 @@ async fn rejects_oversized_ca_before_connecting() {
         .unwrap_err();
     assert_eq!(error, "CA PEM exceeds 2 MiB");
 }
+
+#[tokio::test]
+async fn scenario_switches_traffic_without_reconnecting_and_releases_slots() {
+    let server = Server::start(Mode::Echo).await;
+    let report = run(config(&server.url, &["silent", "--load-profile",
+        "scenario:hold:2@250ms:ping/25ms/1s,ramp:4@250ms:ping/25ms/1s,hold:4@400ms:flood/20,ramp:1@150ms:silent,hold:1@250ms:silent"])).await;
+    assert!(!report.has_errors(), "{report:?}");
+    assert_eq!(report.connected, 4);
+    assert_eq!(report.peak_active, 4);
+    assert_eq!(report.active_at_end, 0);
+    assert_eq!(report.behavior, "scenario");
+    assert!(report.phases[0].pings_sent > 0);
+    assert!(report.phases[2].messages_sent > 0);
+    assert_eq!(report.phases[2].connected, 0);
+    assert_eq!(report.phases[4].active_at_end, 1);
+}

@@ -108,14 +108,16 @@ pub(crate) fn read_local_input(path: &Path) -> Result<Vec<u8>, String> {
 
 impl Report {
     fn read(path: &Path) -> Result<Self, String> {
-        let value: serde_json::Value =
-            serde_json::from_slice(&read_local_input(path)?).map_err(|e| {
-                format!(
-                    "invalid report JSON at line {}, column {}",
-                    e.line(),
-                    e.column()
-                )
-            })?;
+        Self::decode(&read_local_input(path)?)
+    }
+    fn decode(bytes: &[u8]) -> Result<Self, String> {
+        let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| {
+            format!(
+                "invalid report JSON at line {}, column {}",
+                e.line(),
+                e.column()
+            )
+        })?;
         if value.get("schema_version").and_then(|v| v.as_u64()) != Some(1) {
             return Err("expected report schema_version 1".into());
         }
@@ -123,7 +125,7 @@ impl Report {
         if report.schema_version != 1
             || !matches!(
                 report.behavior.as_str(),
-                "silent" | "ping-pong" | "flood-text" | "flood-binary"
+                "silent" | "ping-pong" | "flood-text" | "flood-binary" | "scenario"
             )
             || report.requested_connections == 0
             || report.connected > report.requested_connections
@@ -249,7 +251,7 @@ impl Policy {
 }
 
 impl Check {
-    pub(crate) fn evaluate(&self) -> Result<Vec<String>, String> {
+    pub(crate) fn evaluate(&self, selected: Option<&[u8]>) -> Result<Vec<String>, String> {
         let policy = if let Some(path) = &self.policy {
             Policy::read(path)?
         } else {
@@ -264,7 +266,10 @@ impl Check {
         if self.baseline.is_some() != policy.max_ping_p95_increase_pct.is_some() {
             return Err("a baseline and a maximum p95 increase must be specified together".into());
         }
-        let report = Report::read(&self.report)?;
+        let report = match selected {
+            Some(bytes) => Report::decode(bytes)?,
+            None => Report::read(&self.report)?,
+        };
         let error_count = if policy.max_errors.is_some() {
             u128::from(
                 report

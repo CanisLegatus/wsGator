@@ -114,7 +114,7 @@ class Terminal:
         os.close(self.slave)
 
 
-def exercise_tools(t, directory):
+def exercise_tools(t, directory, screenshots):
     """One PTY, one application, all tool groups, then back to the same session."""
     examples = ROOT / "docs/examples"
     ref = str(examples / "reference-report.json")
@@ -126,6 +126,7 @@ def exercise_tools(t, directory):
     t.wait("DIAGNOSTICS")
     t.send("r")
     t.wait("matching Pong received")
+    t.screenshot(screenshots, "tools")
     t.send("q\tr")
     t.wait("expected event and graceful close")
     t.send("q\tr")
@@ -158,7 +159,7 @@ def exercise_tools(t, directory):
     t.send("qq\t\r" + edit("session.json") + "r")
     t.wait("Saved session.json")
     assert json.loads((directory / "session.json").read_text())["connected"] == 12
-    t.send("qq\t\r" + edit(ref) + "\t\t" + edit("digest.md") + "r")
+    t.send("qq\t\r\t\t" + edit("digest.md") + "r")
     t.wait("Saved digest.md")
     t.send("qq\t\r" + edit(ref) + "\t" + edit("metrics.txt") + "r")
     t.wait("Saved metrics.txt")
@@ -207,7 +208,19 @@ def main():
             terminal.send("3")
             terminal.wait("SESSION LOGBOOK")
             terminal.screenshot(args.screenshots, "sessions")
-            exercise_tools(terminal, directory)
+            exercise_tools(terminal, directory, args.screenshots)
+            terminal.send("1s")
+            terminal.wait("Scenario builder")
+            terminal.send("\r\x15hold:2@300ms:ping\ra\x15ramp:4@400ms:ping\ra\x15hold:4@700ms:flood/10\r")
+            terminal.wait("peak 4")
+            terminal.screenshot(args.screenshots, "scenario")
+            terminal.send("wscenario.json\r")
+            terminal.wait("Scenario saved")
+            terminal.send("oscenario.json\r")
+            terminal.wait("Scenario loaded")
+            assert json.loads((directory / "scenario.json").read_text())["load_profile"].startswith("scenario:hold:2@")
+            terminal.send("\x1b")
+            terminal.send("3")
             terminal.send("\r")
             terminal.wait("ARCHIVED")
             terminal.resize(80, 24)

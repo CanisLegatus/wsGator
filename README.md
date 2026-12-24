@@ -130,7 +130,7 @@ python3 scripts/crate_preflight.py
 ```
 
 The preflight checks the archive's contents, tests the unpacked package,
-installs the diagnostic CLI into a temporary directory and exercises offline
+installs wsGator into a temporary directory and exercises offline
 commands using its packaged fixtures. It needs a clean checkout, Python 3.11+
 and Rust 1.88 or newer. It does not upload or log in to a registry.
 See the [package README](wsgator/README.md) for the source-install quick start.
@@ -279,6 +279,7 @@ The application stays open after each mission. Press **`d`** for a local demo: w
 | `←`, `→`, `m` | Switch load behavior on the Configure screen |
 | `Enter` | Edit a setting, accept an edit, or inspect a session |
 | `Ctrl+U` / `Esc` | Clear the edited field / cancel the edit |
+| `s` | Open the scenario builder on Configure |
 | `a` | Toggle advanced connection settings and automatic JSON export |
 | `p` | Toggle future profile writes on Configure. A launch with `--no-profile` always disables profile access. |
 | `F5`, `r` | Start or rerun a mission |
@@ -287,6 +288,30 @@ The application stays open after each mission. Press **`d`** for a local demo: w
 | `e` | Export selected results to `wsgator-report-<timestamp>.json` in the current directory |
 | `?`, `F1` | Open the keymap |
 | `q`, `Ctrl+C` | Drain active clients and exit |
+
+### Multi-phase scenarios
+
+Press **s** on Configure. Edit a phase with Enter, add one with **a**, remove
+it with Delete or move it with **[** and **]**. Press **F5** to apply the plan.
+The profile is stored with the load settings. Use **w** and **o** to save or
+open a scenario JSON file, or **x** to duplicate the sequence. Press **F5** again on Configure
+to run it.
+
+For 200 Ping-pong clients, a ramp to 400 and ten minutes of Flood:
+
+```bash
+wsgator flood --load-profile 'scenario:hold:200@20s:ping,ramp:400@40s:ping,hold:400@10m:flood/50'
+```
+
+Set the URL and Flood payload in Configure. The rate is per connection.
+Each row uses `hold` for an immediate target change or `ramp` for a gradual
+change. Use the same target across holds to change traffic alone. The remaining
+clients keep their sockets during mode switches. A decrease closes the most
+recently allocated slots. `ping` defaults to a 1s interval and a 5s timeout.
+Set both with `ping/INTERVAL/TIMEOUT`. The default Flood payload is `wsGator`.
+Choose Flood in Configure to set a custom payload for scenario Flood phases.
+
+![Scenario builder and planned connections](docs/assets/tui-scenario.png)
 
 ### Using Tools in the control deck
 
@@ -303,6 +328,11 @@ cycles a choice, Ctrl+U clears an edit and Esc goes back. Press **F5** or
 | Analysis | Check thresholds, compare 2–32 reports with Trend, or verify Recovery windows |
 | Protocols | Check saved SSE events and gRPC envelopes |
 | Export | Save the selected session as JSON, summarize reports as Markdown or export Prometheus metrics |
+
+Leave **Report** empty in Inspect, Check, Markdown or Prometheus to use the
+selected load session. Pick a session in tab **3**, then open Tools.
+
+![Tools and an inline result](docs/assets/tui-tools.png)
 
 Press **f** or **F2** on an input path to pick a file. Enter opens a
 directory or selects a file. Space selects the current directory for Browse

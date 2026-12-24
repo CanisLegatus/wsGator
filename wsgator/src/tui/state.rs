@@ -79,6 +79,7 @@ pub struct State {
     pub advanced: bool,
     pub focus: usize,
     pub edit: Option<Edit>,
+    pub builder: Option<super::scenario::Builder>,
     pub live: LiveSnapshot,
     pub samples: VecDeque<Sample>,
     pub logs: VecDeque<Log>,
@@ -109,6 +110,7 @@ impl State {
             advanced: false,
             focus: 0,
             edit: None,
+            builder: None,
             live: LiveSnapshot::default(),
             samples: VecDeque::new(),
             logs: VecDeque::new(),
@@ -340,6 +342,10 @@ impl State {
         };
     }
     pub fn paste(&mut self, text: &str) {
+        if let Some(builder) = &mut self.builder {
+            builder.paste(text);
+            return;
+        }
         if self.edit.is_none() {
             return;
         }
@@ -372,6 +378,12 @@ impl State {
                 return Action::Stop;
             }
             return Action::Quit;
+        }
+        if let Some(builder) = &mut self.builder {
+            if !builder.key(key, &mut self.draft.load_profile) {
+                self.builder = None;
+            }
+            return Action::None;
         }
         if self.help {
             if matches!(key.code, KeyCode::Esc | KeyCode::Char('?')) {
@@ -417,6 +429,10 @@ impl State {
                             "Session only. Profile saving disabled."
                         }
                         .into();
+                    }
+                    KeyCode::Char('s') if !self.phase.busy() => {
+                        self.builder =
+                            Some(super::scenario::Builder::new(&self.draft.load_profile));
                     }
                     KeyCode::Char('a') => {
                         self.advanced = !self.advanced;

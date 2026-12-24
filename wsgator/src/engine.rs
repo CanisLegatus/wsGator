@@ -1,6 +1,6 @@
 use crate::{
     config::{Behavior, Config},
-    load::{LoadPlan, PhaseKind},
+    load::{LoadPlan, PhaseKind, Traffic},
     report::{Counters, Latency, LiveSnapshot, PhaseStart, Report, add, inc, load},
 };
 use futures::{SinkExt, StreamExt};
@@ -34,6 +34,15 @@ struct Prepared {
 impl Prepared {
     async fn new(config: Config) -> Result<Self, String> {
         config.request()?;
+        let scenario_flood = config
+            .load_profile
+            .as_ref()
+            .and_then(crate::LoadProfile::scenario)
+            .is_some_and(|phases| {
+                phases
+                    .iter()
+                    .any(|p| matches!(p.traffic, Some(Traffic::Flood(_))))
+            });
         let payload = if let Behavior::Flood(f) = &config.behavior {
             let data = if let Some(path) = &f.payload_file {
                 let file = tokio::fs::File::open(path)
@@ -60,6 +69,8 @@ impl Prepared {
                         .into(),
                 )
             })
+        } else if scenario_flood {
+            Some(Message::Text("wsGator".into()))
         } else {
             None
         };
@@ -146,13 +157,20 @@ async fn run_inner(
     let deadline = started + plan.duration;
     let mut tasks = JoinSet::new();
     let mut next_client = 0;
-    let spawn = |tasks: &mut JoinSet<()>, id| {
+    let scenario = plan
+        .phases
+        .first()
+        .is_some_and(|phase| phase.traffic.is_some());
+    let mut slots = Vec::new();
+    let (traffic, _) = watch::channel(plan.phases.first().and_then(|phase| phase.traffic));
+    let spawn = |tasks: &mut JoinSet<()>, id, token| {
         tasks.spawn(client(
             id,
             prepared.clone(),
             counters.clone(),
             semaphore.clone(),
-            shutdown.clone(),
+            token,
+            traffic.subscribe(),
         ));
     };
     let mut phases = Vec::new();
@@ -166,10 +184,18 @@ async fn run_inner(
     loop {
         let phase_end = phase.map_or(deadline, |phase| started + phase.end());
         let target = phase.map_or(plan.connections, |phase| phase.target);
-        let admission = phase
-            .filter(|phase| next_client < phase.target)
-            .map(|phase| started + phase.admission_time(next_client))
-            .or_else(|| (!phased && next_client < target).then_some(started));
+        let scheduled_slots = if scenario {
+            slots.len() as u32
+        } else {
+            next_client
+        };
+        let adjustment =
+            (scheduled_slots < target || (scenario && scheduled_slots > target)).then(|| {
+                started
+                    + phase.map_or(Duration::ZERO, |phase| {
+                        phase.admission_time(scheduled_slots)
+                    })
+            });
         tokio::select! {
             biased;
             _ = stop.cancelled() => break,
@@ -180,6 +206,7 @@ async fn run_inner(
                 let next = scheduled.next().expect("phase ends before the load deadline");
                 phase_start = Some(PhaseStart::scheduled(next, snapshot));
                 phase = Some(next);
+                traffic.send_replace(next.traffic);
             }
             result = tasks.join_next(), if !tasks.is_empty() => {
                 if let Some(Err(_)) = result { counters.error("client_task_failed"); }
@@ -196,22 +223,32 @@ async fn run_inner(
             }
             _ = async {
                 let now = Instant::now();
-                let at = admission.unwrap();
+                let at = adjustment.unwrap();
                 if now >= phase_end {
                     sleep_until(phase_end).await;
                 } else if at > now {
                     sleep_until(at).await;
                 }
-            }, if admission.is_some() => {
+            }, if adjustment.is_some() => {
                 let elapsed = started.elapsed();
                 if started + elapsed < phase_end {
                     // Batch only slots already due and return to select between batches.
                     for _ in 0..256 {
-                        if next_client == target || phase.is_some_and(|p| p.admission_time(next_client) > elapsed) {
+                        let count=if scenario {slots.len() as u32}else{next_client};
+                        if count == target || phase.is_some_and(|p| p.admission_time(count) > elapsed) {
                             break;
                         }
-                        spawn(&mut tasks, next_client);
-                        next_client += 1;
+                        if count < target {
+                            let token=if scenario{
+                                let token=shutdown.child_token();
+                                slots.push(token.clone());
+                                token
+                            }else{shutdown.clone()};
+                            spawn(&mut tasks, next_client,token);
+                            next_client += 1;
+                        } else {
+                            slots.pop().expect("target below slot count").cancel();
+                        }
                     }
                 }
                 tokio::task::yield_now().await;
@@ -224,6 +261,7 @@ async fn run_inner(
         phases.push(phase.finish(&snapshot, &counters));
         PhaseStart {
             kind: PhaseKind::Drain,
+            traffic: None,
             target: 0,
             planned_duration: None,
             snapshot,
@@ -257,24 +295,28 @@ async fn run_inner(
     target.set_fragment(None);
     let _ = target.set_username("");
     let _ = target.set_password(None);
-    let (behavior, rate, ping_interval, pong_timeout) = match &config.behavior {
-        Behavior::Silent => ("silent", None, None, None),
-        Behavior::PingPong { interval, timeout } => (
-            "ping-pong",
-            None,
-            Some(interval.as_secs_f64()),
-            Some(timeout.as_secs_f64()),
-        ),
-        Behavior::Flood(f) => (
-            if f.binary {
-                "flood-binary"
-            } else {
-                "flood-text"
-            },
-            Some(f.rate),
-            None,
-            None,
-        ),
+    let (behavior, rate, ping_interval, pong_timeout) = if scenario {
+        ("scenario", None, None, None)
+    } else {
+        match &config.behavior {
+            Behavior::Silent => ("silent", None, None, None),
+            Behavior::PingPong { interval, timeout } => (
+                "ping-pong",
+                None,
+                Some(interval.as_secs_f64()),
+                Some(timeout.as_secs_f64()),
+            ),
+            Behavior::Flood(f) => (
+                if f.binary {
+                    "flood-binary"
+                } else {
+                    "flood-text"
+                },
+                Some(f.rate),
+                None,
+                None,
+            ),
+        }
     };
     Ok(Report {
         schema_version: 1,
@@ -338,6 +380,7 @@ async fn client(
     c: Arc<Counters>,
     semaphore: Arc<Semaphore>,
     stop: CancellationToken,
+    traffic: watch::Receiver<Option<Traffic>>,
 ) {
     let permit = tokio::select! {
         biased;
@@ -373,7 +416,7 @@ async fn client(
     c.record_handshake(started.elapsed());
     c.opened();
     let _active = Active(c.clone());
-    if let Err(error) = session(id, &mut ws, &p, &c, &stop).await
+    if let Err(error) = session(id, &mut ws, &p, &c, &stop, traffic).await
         && error != "cancelled"
     {
         c.error(error);
@@ -410,25 +453,44 @@ async fn session(
     p: &Prepared,
     c: &Counters,
     stop: &CancellationToken,
+    mut traffic: watch::Receiver<Option<Traffic>>,
 ) -> Result<(), String> {
-    let period = match &p.config.behavior {
-        Behavior::Silent => Duration::from_secs(3600),
-        Behavior::PingPong { interval, .. } => *interval,
-        Behavior::Flood(f) => Duration::from_secs_f64(1. / f.rate as f64),
+    let default = match &p.config.behavior {
+        Behavior::Silent => Traffic::Silent,
+        Behavior::PingPong { interval, timeout } => Traffic::Ping {
+            interval: *interval,
+            timeout: *timeout,
+        },
+        Behavior::Flood(f) => Traffic::Flood(f.rate),
     };
-    let sending = !matches!(p.config.behavior, Behavior::Silent);
+    let mut mode = traffic.borrow_and_update().unwrap_or(default);
     let mut next_send = Instant::now();
     let mut pending: Option<(Vec<u8>, Instant)> = None;
     let mut sequence = 0u64;
     loop {
-        let ping_deadline = match (&pending, &p.config.behavior) {
-            (Some((_, at)), Behavior::PingPong { timeout, .. }) => *at + *timeout,
+        let period = match mode {
+            Traffic::Silent => Duration::ZERO,
+            Traffic::Ping { interval, .. } => interval,
+            Traffic::Flood(rate) => Duration::from_secs_f64(1. / f64::from(rate)),
+        };
+        let ping_deadline = match (&pending, mode) {
+            (Some((_, at)), Traffic::Ping { timeout, .. }) => *at + timeout,
             _ => Instant::now() + Duration::from_secs(7 * 24 * 3600),
         };
         tokio::select! {
             _ = stop.cancelled() => {
                 if pending.is_some() { inc(&c.pending_pings_at_stop); }
                 return Ok(());
+            }
+            changed = traffic.changed(), if traffic.borrow().is_some() => {
+                if changed.is_ok() {
+                    let next=traffic.borrow_and_update().unwrap_or(default);
+                    if next!=mode {
+                        mode=next;
+                        pending=None;
+                        next_send=Instant::now();
+                    }
+                }
             }
             _ = sleep_until(ping_deadline), if pending.is_some() => return Err("pong_timeout".into()),
             message = ws.next() => {
@@ -459,8 +521,9 @@ async fn session(
                     _ => (),
                 }
             }
-            _ = sleep_until(next_send), if sending && pending.is_none() => {
-                if let Some(message) = &p.payload {
+            _ = sleep_until(next_send), if mode != Traffic::Silent && pending.is_none() => {
+                if matches!(mode,Traffic::Flood(_)) {
+                    let message=p.payload.as_ref().expect("flood payload prepared");
                     write(ws.send(message.clone()), p.config.write_timeout, stop).await?;
                     inc(&c.messages_sent);
                     add(&c.bytes_sent, message.len());
@@ -477,7 +540,7 @@ async fn session(
                 next_send += period;
                 let now = Instant::now();
                 if next_send < now {
-                    if p.payload.is_some() {
+                    if matches!(mode,Traffic::Flood(_)) {
                         let skipped = now.duration_since(next_send).as_nanos() / period.as_nanos() + 1;
                         c.missed_send_slots.fetch_add(skipped.min(u64::MAX as u128) as u64, Ordering::Relaxed);
                     }

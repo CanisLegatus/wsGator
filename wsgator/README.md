@@ -12,7 +12,7 @@ to a stable Rust library API.
 From the unpacked source package, with Rust 1.88 or newer:
 
 ```sh
-cargo install --path . --locked --features diagnostic-container
+cargo install --path . --locked
 wsgator --version
 wsgator trend tests/fixtures/reference-report.json tests/fixtures/regression-report.json
 wsgator trend --junit --max-ping-p95-increase-pct 30 tests/fixtures/reference-report.json tests/fixtures/regression-report.json > trend.xml
@@ -20,8 +20,7 @@ wsgator grpc tests/fixtures/sample-grpc-envelopes.bin
 ```
 
 The gRPC sample intentionally ends with an incomplete message, so it returns a
-nonzero verdict. The fixtures contain synthetic data. The diagnostic build does
-not include traffic generation commands. See LICENSE for GPL-3.0-or-later.
+nonzero verdict. The fixtures contain synthetic data. See LICENSE for GPL-3.0-or-later.
 
 ## Full interactive build
 

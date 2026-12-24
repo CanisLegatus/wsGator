@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0
+
+- Build and preview phased WebSocket scenarios with changing traffic modes.
+- Inspect, check and export the selected run from Tools.
+
 ## 0.20.0
 
 - Launch directly into the control deck. Retire Workbench and Bench, including WAV mode and benchmark plan replay.

@@ -1,0 +1,30 @@
+pkgname=wsgator
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='WebSocket load testing with a terminal interface'
+arch=('x86_64' 'aarch64')
+url='https://github.com/CanisLegatus/wsGator'
+license=('GPL-3.0-or-later')
+depends=('glibc' 'gcc-libs')
+makedepends=('cargo' 'git')
+source=("git+${url}.git#commit=@COMMIT@")
+sha256sums=('SKIP')
+
+prepare() {
+    cd wsGator
+    cargo fetch --locked --target "$CARCH-unknown-linux-gnu"
+}
+
+build() {
+    cd wsGator
+    cargo build --frozen --release --package wsgator
+}
+
+check() {
+    cd wsGator
+    cargo test --frozen --package wsgator
+}
+
+package() {
+    install -Dm755 "$srcdir/wsGator/target/release/wsgator" "$pkgdir/usr/bin/wsgator"
+}

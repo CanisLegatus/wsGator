@@ -358,18 +358,25 @@ fn configure(frame: &mut Frame, app: &mut State, area: Rect) {
             .spacing(1)
             .split(inner);
         let plan = app.draft.config().ok().as_ref().map(LoadPlan::new);
-        let clients = plan.as_ref().map(|plan| u64::from(plan.connections));
-        let nominal = match app.draft.mode {
-            Mode::Silent => "LISTEN ONLY".into(),
-            Mode::Flood => clients
-                .zip(app.draft.rate.parse::<u64>().ok())
-                .map(|(c, r)| format!("{} msg/s", count(c.saturating_mul(r))))
-                .unwrap_or_else(|| "—".into()),
-            Mode::PingPong => clients
-                .zip(humantime::parse_duration(&app.draft.interval).ok())
-                .filter(|(_, d)| !d.is_zero())
-                .map(|(c, d)| format!("{} Ping/s", rate(c as f64 / d.as_secs_f64())))
-                .unwrap_or_else(|| "—".into()),
+        let clients = plan.as_ref().map(|plan| u64::from(plan.peak()));
+        let nominal = if plan
+            .as_ref()
+            .is_some_and(|p| p.phases.first().is_some_and(|p| p.traffic.is_some()))
+        {
+            "PER PHASE".into()
+        } else {
+            match app.draft.mode {
+                Mode::Silent => "LISTEN ONLY".into(),
+                Mode::Flood => clients
+                    .zip(app.draft.rate.parse::<u64>().ok())
+                    .map(|(c, r)| format!("{} msg/s", count(c.saturating_mul(r))))
+                    .unwrap_or_else(|| "—".into()),
+                Mode::PingPong => clients
+                    .zip(humantime::parse_duration(&app.draft.interval).ok())
+                    .filter(|(_, d)| !d.is_zero())
+                    .map(|(c, d)| format!("{} Ping/s", rate(c as f64 / d.as_secs_f64())))
+                    .unwrap_or_else(|| "—".into()),
+            }
         };
         for ((label, value), cell) in [
             ("CLIENTS", clients.map(count).unwrap_or_else(|| "—".into())),
@@ -484,9 +491,28 @@ fn telemetry(frame: &mut Frame, app: &State, area: Rect) {
     let live = &app.live;
     let samples = app.shown_samples();
     let latest = samples.last();
-    let heartbeat = app
-        .shown_config()
-        .is_some_and(|c| matches!(c.behavior, crate::config::Behavior::PingPong { .. }));
+    let plan = app.shown_config().map(LoadPlan::new);
+    let scenario = plan.as_ref().is_some_and(|plan| {
+        plan.phases
+            .first()
+            .is_some_and(|phase| phase.traffic.is_some())
+    });
+    let heartbeat = if scenario {
+        report.is_none()
+            && plan
+                .as_ref()
+                .and_then(|p| {
+                    p.phases
+                        .iter()
+                        .find(|phase| live.elapsed_seconds < phase.end().as_secs_f64())
+                })
+                .is_some_and(|phase| {
+                    matches!(phase.traffic, Some(crate::load::Traffic::Ping { .. }))
+                })
+    } else {
+        app.shown_config()
+            .is_some_and(|c| matches!(c.behavior, crate::config::Behavior::PingPong { .. }))
+    };
     let active = if app.viewing.is_some() {
         report.map(|r| r.peak_active).unwrap_or(0)
     } else {
@@ -610,7 +636,6 @@ fn telemetry(frame: &mut Frame, app: &State, area: Rect) {
         if errors == 0 { GREEN } else { RED },
         &[],
     );
-    let plan = app.shown_config().map(LoadPlan::new);
     let total = plan
         .as_ref()
         .map(|plan| plan.duration.as_secs_f64())
@@ -643,7 +668,12 @@ fn telemetry(frame: &mut Frame, app: &State, area: Rect) {
                                 .iter()
                                 .find(|phase| elapsed < phase.end().as_secs_f64())
                         })
-                        .map(|phase| format!("{} · {} target", phase.kind, phase.target))
+                        .map(|phase| match phase.traffic {
+                            Some(mode) => {
+                                format!("{} · {} target · {mode}", phase.kind, phase.target)
+                            }
+                            None => format!("{} · {} target", phase.kind, phase.target),
+                        })
                         .unwrap_or_else(|| app.phase.name().into())
                 } else {
                     app.phase.name().into()
@@ -838,7 +868,7 @@ fn connection_chart(frame: &mut Frame, area: Rect, samples: &[Sample], plan: Opt
     if samples.len() < 240 {
         start = 0.;
     }
-    let target = plan.map_or(100, |plan| plan.connections);
+    let target = plan.map_or(100, |plan| plan.peak());
     let mut target_line = Vec::new();
     if let Some(plan) = plan.filter(|plan| !plan.phases.is_empty()) {
         for phase in &plan.phases {
@@ -853,7 +883,11 @@ fn connection_chart(frame: &mut Frame, area: Rect, samples: &[Sample], plan: Opt
                     } else {
                         1.
                     };
-                    target_line.push((time, fraction * f64::from(phase.target)));
+                    target_line.push((
+                        time,
+                        f64::from(phase.from)
+                            + fraction * (f64::from(phase.target) - f64::from(phase.from)),
+                    ));
                 }
             }
         }
@@ -1162,7 +1196,7 @@ fn help(frame: &mut Frame, area: Rect) {
         Line::from("Enter           Edit a setting / inspect a session"),
         Line::from("Ctrl+U          Clear the field being edited"),
         Line::from("Esc             Cancel editing / close this overlay"),
-        Line::from("a  Advanced     p  Toggle profile saving"),
+        Line::from("a  Advanced     s  Scenario builder     p  Toggle profile saving"),
         Line::from("F5 / r          Launch or rerun the selected mission"),
         Line::from("d               Try a real local demo (no server setup)"),
         Line::from("x / F6          Stop and drain active clients"),

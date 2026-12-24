@@ -33,6 +33,7 @@ impl Field {
     fn from_arg(arg: &Arg) -> Self {
         let name = arg.get_id().to_string();
         let hint = match name.as_str() {
+            "report" => "File path. Leave empty to use the selected load session.".into(),
             "reports" => "2–32 paths separated by |, baseline first".into(),
             "case" => "Enter cycles healthy, wrong-event and wrong-ack".into(),
             _ => arg.get_help().map(ToString::to_string).unwrap_or_default(),
@@ -158,6 +159,22 @@ fn parse<T: Parser>(args: Vec<String>) -> Result<T, String> {
     T::try_parse_from(args).map_err(|e| e.to_string())
 }
 fn local(args: Vec<String>, session: Option<Arc<Report>>) -> Result<ResultView, String> {
+    let (args, selected) = if matches!(args[0].as_str(), "inspect" | "check" | "digest" | "metrics")
+        && !args.iter().any(|a| a == "--")
+        && let Some(report) = &session
+    {
+        let mut args = args;
+        // The parsers still validate their options. A placeholder satisfies the
+        // positional argument while the operation consumes the selected session.
+        args.extend(["--".into(), "selected-session.json".into()]);
+        (
+            args,
+            Some(serde_json::to_vec(report.as_ref()).map_err(|e| e.to_string())?),
+        )
+    } else {
+        (args, None)
+    };
+    let selected = selected.as_deref();
     let output = match args[0].as_str() {
         "browse" => {
             let b: Browse = parse(args)?;
@@ -171,15 +188,49 @@ fn local(args: Vec<String>, session: Option<Arc<Report>>) -> Result<ResultView, 
                 entries.into_iter().map(|(e, _)| e.source_path).collect(),
             ));
         }
-        "inspect" => return inspect(parse::<Inspect>(args)?.files),
+        "inspect" => {
+            let files = parse::<Inspect>(args)?.files;
+            return if let Some(bytes) = selected {
+                offline_view::Inspector::from_session(bytes, files.baseline.as_deref())
+                    .map(|view| ResultView::Inspect(Box::new(view)))
+            } else {
+                inspect(files)
+            };
+        }
         "catalog" => catalog(parse(args)?),
-        "check" => check_result(parse(args)?),
+        "check" => check_result(parse(args)?, selected),
         "trend" => trend_summary(parse(args)?),
         "recovery" => recovery(parse(args)?),
         "sse" => sse(parse(args)?),
         "grpc" => grpc_capture_summary(parse(args)?),
-        "digest" => digest_result(parse(args)?),
-        "metrics" => metrics(parse(args)?),
+        "digest" => {
+            let options: Digest = parse(args)?;
+            if let Some(current) = selected {
+                let baseline = options
+                    .files
+                    .baseline
+                    .as_deref()
+                    .map(check::read_local_input)
+                    .transpose()?;
+                offline(
+                    digest::render_markdown(current, baseline.as_deref()).map_err(str::to_string),
+                    "digest",
+                )
+            } else {
+                digest_result(options)
+            }
+        }
+        "metrics" => {
+            let options: Metrics = parse(args)?;
+            if let Some(current) = selected {
+                offline(
+                    metrics_export::to_prometheus(current).map_err(str::to_string),
+                    "metrics",
+                )
+            } else {
+                metrics(options)
+            }
+        }
         "session" => Output::report(
             serde_json::to_string_pretty(
                 session
@@ -665,7 +716,11 @@ impl ToolPanel for Tools {
             } else if f.toggle {
                 if f.value == "true" { "[x]" } else { "[ ]" }.into()
             } else if f.value.is_empty() {
-                "—".into()
+                if f.name == "report" && s.session.is_some() {
+                    "Selected session".into()
+                } else {
+                    "—".into()
+                }
             } else {
                 f.value.clone()
             };
@@ -691,7 +746,17 @@ impl ToolPanel for Tools {
         let hint: &str = if s.in_form {
             &form.fields[form.focus].hint
         } else {
-            "↑ ↓  Choose a tool. Enter opens its settings."
+            match form.name {
+                "probe" => "Check that one endpoint connects and answers a WebSocket Ping.",
+                "browse" => "Open the report folder and pick a run to inspect.",
+                "inspect" => "Review a saved report or the selected load session.",
+                "check" => "Apply thresholds to a saved report or the selected load session.",
+                "trend" => "Compare a series of saved runs and check for p95 regression.",
+                "digest" | "metrics" | "session" => {
+                    "Preview the export or set Save as to write it to a file."
+                }
+                _ => "Choose an action, enter its settings and press F5 to run.",
+            }
         };
         frame.render_widget(
             Paragraph::new(hint).wrap(Wrap { trim: false }),

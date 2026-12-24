@@ -117,6 +117,8 @@ impl Latency {
 pub struct PhaseReport {
     pub kind: PhaseKind,
     pub target_connections: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub traffic: Option<String>,
     pub planned_duration_seconds: Option<f64>,
     pub started_at_seconds: f64,
     pub duration_seconds: f64,
@@ -136,6 +138,7 @@ pub struct PhaseReport {
 pub(crate) struct PhaseStart {
     pub kind: PhaseKind,
     pub target: u32,
+    pub traffic: Option<crate::load::Traffic>,
     pub planned_duration: Option<Duration>,
     pub snapshot: LiveSnapshot,
 }
@@ -145,6 +148,7 @@ impl PhaseStart {
         Self {
             kind: phase.kind,
             target: phase.target,
+            traffic: phase.traffic,
             planned_duration: Some(phase.duration),
             snapshot,
         }
@@ -161,6 +165,7 @@ impl PhaseStart {
         PhaseReport {
             kind: self.kind,
             target_connections: self.target,
+            traffic: self.traffic.map(|mode| mode.to_string()),
             planned_duration_seconds: self.planned_duration.map(|d| d.as_secs_f64()),
             started_at_seconds: start.elapsed_seconds,
             duration_seconds: end.elapsed_seconds - start.elapsed_seconds,

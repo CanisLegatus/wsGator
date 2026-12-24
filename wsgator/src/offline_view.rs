@@ -294,6 +294,15 @@ impl Inspector {
         ))
     }
 
+    #[cfg(not(feature = "diagnostic-container"))]
+    pub(crate) fn from_session(bytes: &[u8], baseline: Option<&Path>) -> Result<Self, String> {
+        Ok(Self::new(
+            decode(bytes, "Session")?,
+            baseline.map(|p| read_report(p, "Baseline")).transpose()?,
+            colors_enabled(std::env::var_os("NO_COLOR").as_deref()),
+        ))
+    }
+
     fn new(current: Report, baseline: Option<Report>, color: bool) -> Self {
         Self {
             current,
