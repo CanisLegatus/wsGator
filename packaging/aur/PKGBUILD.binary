@@ -7,6 +7,7 @@ url='https://github.com/CanisLegatus/wsGator'
 license=('GPL-3.0-or-later')
 depends=('glibc' 'gcc-libs')
 makedepends=('unzip')
+options=('!debug')
 provides=("wsgator=$pkgver")
 conflicts=('wsgator')
 source=("wsgator-${pkgver}-linux-x86_64.zip::${url}/releases/download/v${pkgver}/wsgator-${pkgver}-linux-x86_64.zip")

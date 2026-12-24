@@ -7,6 +7,7 @@ url='https://github.com/CanisLegatus/wsGator'
 license=('GPL-3.0-or-later')
 depends=('glibc' 'gcc-libs')
 makedepends=('cargo' 'git')
+options=('!lto' '!debug')
 source=("git+${url}.git#commit=@COMMIT@")
 sha256sums=('SKIP')
 
