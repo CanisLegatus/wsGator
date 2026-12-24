@@ -1,6 +1,5 @@
 mod archive;
 mod archive_view;
-mod bench;
 mod check;
 mod contract_demo;
 mod digest;
@@ -15,7 +14,6 @@ mod sse_capture;
 #[cfg(not(feature = "diagnostic-container"))]
 mod tools;
 mod trend;
-mod workbench;
 
 #[cfg(not(feature = "diagnostic-container"))]
 use clap::{Arg, ArgAction, CommandFactory, FromArgMatches};
@@ -253,7 +251,6 @@ fn with_diagnostic_commands(root: Command) -> Command {
         .subcommand(Command::new("digest").about("Summarize a saved JSON report in Markdown"))
         .subcommand(Command::new("inspect").about("Open saved reports in the terminal inspector"))
         .subcommand(Command::new("lab").about("Run a fixed demo on a built-in local fixture"))
-        .subcommand(Command::new("bench").about("Run bounded loopback profiles and music"))
         .subcommand(Command::new("catalog").about("List saved reports in a local directory"))
         .subcommand(Command::new("browse").about("Choose saved reports in the terminal"))
         .subcommand(Command::new("sse").about("Summarize a saved SSE capture"))
@@ -267,11 +264,6 @@ fn with_diagnostic_commands(root: Command) -> Command {
 #[tokio::main]
 async fn main() -> ExitCode {
     let first = std::env::args_os().nth(1);
-    if first.is_none()
-        || (first.as_deref() == Some(std::ffi::OsStr::new("tui")) && std::env::args_os().len() == 2)
-    {
-        return unified().await;
-    }
     match first.as_deref().and_then(std::ffi::OsStr::to_str) {
         Some("check") => return check_result(direct_args("check")).emit(),
         Some("metrics") => return metrics(direct_args("metrics")).emit(),
@@ -290,7 +282,6 @@ async fn main() -> ExitCode {
         }
         Some("lab") => return run_lab(direct_args("lab")).await.emit(),
         Some("catalog") => return catalog(direct_args("catalog")).emit(),
-        Some("bench") => return direct_args::<bench::Bench>("bench").execute().await,
         Some("browse") => return browse(direct_args("browse")).await,
         Some("sse") => return sse(direct_args("sse")).emit(),
         Some("grpc") => return grpc_capture_summary(direct_args("grpc")).emit(),
@@ -306,27 +297,23 @@ async fn main() -> ExitCode {
                 .about("wsGator diagnostic container (no load generation)")
                 .version(env!("CARGO_PKG_VERSION"))
                 .arg_required_else_help(true),
-        )
-        .subcommand(Command::new("tui").about("Open the unified terminal workbench"));
+        );
         root.get_matches();
         ExitCode::SUCCESS
     }
     #[cfg(not(feature = "diagnostic-container"))]
-    full_cli().await
+    full_cli(first.is_none()).await
 }
 
 #[cfg(not(feature = "diagnostic-container"))]
-async fn full_cli() -> ExitCode {
+async fn full_cli(no_arguments: bool) -> ExitCode {
+    if no_arguments {
+        return interactive(false, None).await;
+    }
     let matches = with_diagnostic_commands(Config::command())
         .subcommand(
             Command::new("tui")
-                .about("Open the workbench; options select the native control deck")
-                .arg(
-                    Arg::new("classic")
-                        .long("classic")
-                        .action(ArgAction::SetTrue)
-                        .help("Open the native load control deck directly"),
-                )
+                .about("Open the persistent interactive control deck")
                 .arg(
                     Arg::new("no-profile")
                         .long("no-profile")
@@ -339,7 +326,7 @@ async fn full_cli() -> ExitCode {
         return interactive(args.get_flag("no-profile"), Some(&matches)).await;
     }
     if let Some(
-        name @ ("check" | "metrics" | "digest" | "inspect" | "lab" | "bench" | "catalog" | "browse"
+        name @ ("check" | "metrics" | "digest" | "inspect" | "lab" | "catalog" | "browse"
         | "recovery" | "probe"),
     ) = matches.subcommand_name()
     {
@@ -393,20 +380,10 @@ async fn full_cli() -> ExitCode {
     }
     if report.interrupted {
         ExitCode::from(130)
-    } else if report.has_errors() || report.missed_planned_load() {
+    } else if report.has_errors() {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
-    }
-}
-
-async fn unified() -> ExitCode {
-    match workbench::run().await {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("wsGator: {error}");
-            ExitCode::from(2)
-        }
     }
 }
 

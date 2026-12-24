@@ -2,6 +2,8 @@
 
 ## 0.20.0
 
+- Launch directly into the control deck. Retire Workbench and Bench, including WAV mode and benchmark plan replay.
+
 - Open all diagnostic and reporting tools from tab 4 in the full control deck.
   Browse and Inspect share the terminal, session history and load controls.
 - Pick local inputs, compare reports, and export results to new files.

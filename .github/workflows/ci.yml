@@ -43,31 +43,6 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_qa_*.py'
           bash scripts/demo-report-workflow.sh
-      - name: Verify the bounded local bench and replay in the diagnostic build
-        shell: bash
-        run: |
-          cargo build --locked -p wsgator --features diagnostic-container
-          binary=./target/debug/wsgator
-          if [[ "$RUNNER_OS" == Windows ]]; then binary="$binary.exe"; fi
-          if [[ "$RUNNER_OS" == Linux ]] && command -v ffplay >/dev/null; then
-            python scripts/bench_demo.py --binary "$binary" --audio
-          else
-            python scripts/bench_demo.py --binary "$binary"
-          fi
-      - name: Exercise the unified Workbench through a real terminal
-        shell: bash
-        run: |
-          binary=./target/debug/wsgator
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            python scripts/windows_conpty_smoke.py "$binary.exe" --workbench
-          else
-            python -m pip install --only-binary=:all: pyte==0.8.2 wcwidth==0.2.13
-            if [[ "$RUNNER_OS" == Linux ]] && command -v ffplay >/dev/null; then
-              python scripts/workbench_smoke.py --binary "$binary" --audio
-            else
-              python scripts/workbench_smoke.py --binary "$binary"
-            fi
-          fi
       - name: Build and verify the diagnostic download
         if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.20.0'
         shell: bash

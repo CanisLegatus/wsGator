@@ -38,7 +38,7 @@ class Terminal:
                    XDG_CONFIG_HOME=str(directory / "profile"))
         env.pop("NO_COLOR", None)
         self.process = subprocess.Popen(
-            [str(binaries / "wsgator"), "tui", "--classic"],
+            [str(binaries / "wsgator")],
             cwd=directory, env=env, stdin=self.slave, stdout=self.slave,
             stderr=self.slave, start_new_session=True,
             preexec_fn=lambda: fcntl.ioctl(self.slave, termios.TIOCSCTTY, 0),

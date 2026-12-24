@@ -31,7 +31,7 @@ storms. Verify any local scenarios without reaching external systems.
 
 ## CLI and control deck
 
-The full build opens Workbench. Press `d` to enter the deck. The restricted
+The default build opens the deck without arguments. The restricted
 `diagnostic-container` build retains its separate packaging contract.
 
 | Command | Control deck equivalent | Parameters |

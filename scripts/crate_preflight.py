@@ -23,8 +23,6 @@ README.md
 LICENSE
 src/archive.rs
 src/archive_view.rs
-src/bench.rs
-src/bench/audio.rs
 src/check.rs
 src/config.rs
 src/contract_demo.rs
@@ -51,9 +49,6 @@ src/tui/mod.rs
 src/tui/state.rs
 src/tui/tests.rs
 src/tui/view.rs
-src/workbench/mod.rs
-src/workbench/tools.rs
-src/workbench/view.rs
 tests/archive_cli.rs
 tests/check_cli.rs
 tests/fixtures/archive-thresholds.json
@@ -140,9 +135,7 @@ def smoke(binary, fixture_root, directory, version):
             "installed binary did not identify itself as the diagnostic CLI")
     require("--url" not in help_text and "--connections" not in help_text,
             "installed CLI advertises load options")
-    require("unified terminal workbench" in run(binary, "tui", "--help", cwd=directory).stdout,
-            "installed diagnostic CLI does not expose the workbench")
-    for name in ("silent", "ping-pong", "flood"):
+    for name in ("silent", "ping-pong", "flood", "tui"):
         # --help also keeps the check inert if a command is accidentally enabled.
         rejected = run(binary, name, "--help", cwd=directory, expected=2)
         require(f"unrecognized subcommand '{name}'" in rejected.stderr,

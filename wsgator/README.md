@@ -26,6 +26,6 @@ not include traffic generation commands. See LICENSE for GPL-3.0-or-later.
 ## Full interactive build
 
 Install with `cargo install --path . --locked` and run `wsgator` in a terminal.
-Press **d** in Workbench and choose **4 Tools** for diagnostics, archive browsing, inspection, analysis,
+Choose **4 Tools** for diagnostics, archive browsing, inspection, analysis,
 capture checks and export in the same control deck. Press **?** for help.
 Load testing requires permission from the service operator.
