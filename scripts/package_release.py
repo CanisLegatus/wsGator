@@ -16,9 +16,7 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--binary", type=Path)
-    parser.add_argument("--full", action="store_true")
     args = parser.parse_args()
-    variant = "full" if args.full else "diagnostics"
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?", args.version):
         parser.error("invalid version")
     system = platform.system().lower()
@@ -33,25 +31,23 @@ def main():
     if version.stdout.strip() != f"wsgator {args.version}":
         parser.error("binary version does not match the archive")
     help_check = subprocess.run([binary, "silent", "--help"], capture_output=True, timeout=5)
-    if help_check.returncode != (0 if args.full else 2):
-        parser.error("binary does not match requested edition")
+    if help_check.returncode != 0:
+        parser.error("missing load commands")
     lab = subprocess.run([binary, "lab", "--json"], capture_output=True, timeout=8, check=True)
     result = json.loads(lab.stdout)
     if result.get("result") != "pass" or result.get("scope") != "built-in-loopback-only":
         parser.error("packaged binary did not pass the local lab")
-    label = f"wsgator-{variant}-{args.version}-{system}-{arch}"
+    label = f"wsgator-{args.version}-{system}-{arch}"
     args.out.mkdir(parents=True, exist_ok=True)
     output = args.out / f"{label}.zip"
     with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED) as z:
         z.write(binary, program)
         z.write("LICENSE", "LICENSE")
-        usage = ("Launch wsgator and press 4 for Tools. Test only authorized endpoints.\n"
-                 if args.full else "Diagnostic edition. Run wsgator --help for commands.\n")
         z.writestr(
             "README.txt",
-            f"wsGator {variant} {args.version}\n"
+            f"wsGator {args.version}\n"
             "This build includes check, metrics, digest, inspect, browse, catalog, recovery, lab, probe, sse, grpc and trend.\n"
-            f"{usage}"
+            "Launch wsgator and press 4 for Tools. Test only authorized endpoints.\n"
             "Only probe a service with its operator authorization.\n"
             "Run wsgator --help for CLI.\n"
             "Source and documentation: https://github.com/CanisLegatus/wsGator\n",

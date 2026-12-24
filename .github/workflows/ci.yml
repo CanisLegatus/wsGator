@@ -43,18 +43,16 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_qa_*.py'
           bash scripts/demo-report-workflow.sh
-      - name: Build and verify the diagnostic download
+      - name: Build and verify the wsGator download
         if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.20.0'
         shell: bash
         run: |
           cargo build --release --locked -p wsgator
-          python scripts/package_diagnostics.py --full --version 0.20.0 --out release-assets
-          cargo build --release --locked -p wsgator --features diagnostic-container
-          python scripts/package_diagnostics.py --version 0.20.0 --out release-assets
+          python scripts/package_release.py --version 0.20.0 --out release-assets
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/release/v0.20.0'
         with:
-          name: diagnostics-${{ matrix.os }}
+          name: wsgator-${{ matrix.os }}
           path: release-assets/*
           if-no-files-found: error
   msrv:
@@ -122,7 +120,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: diagnostics-*
+          pattern: wsgator-*
           merge-multiple: true
           path: release-assets
       - name: Verify and publish GitHub release
@@ -139,10 +137,9 @@ jobs:
           fi
           cd release-assets
           shopt -s nullglob
-          packages=(wsgator-diagnostics-*.zip)
-          full=(wsgator-full-*.zip)
+          packages=(wsgator-*.zip)
           checksums=(wsgator-*.zip.sha256)
-          [[ "${#packages[@]}" == 3 && "${#full[@]}" == 3 && "${#checksums[@]}" == 6 ]]
+          [[ "${#packages[@]}" == 3 && "${#checksums[@]}" == 3 ]]
           sha256sum --check "${checksums[@]}"
           cd ..
           gh release create "$tag" release-assets/* --repo "$GITHUB_REPOSITORY" \

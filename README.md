@@ -45,11 +45,8 @@ All modes support `ws://`, verified `wss://`, custom HTTP headers, a WebSocket s
 
 ## Install
 
-For reports, inspection, the local lab and a one-connection probe, download
-the diagnostic archive for your OS from [GitHub Releases](https://github.com/CanisLegatus/wsGator/releases)
-and verify its adjacent SHA-256 file. These unsigned builds are tested on the
-release runners. They do not include load generation; use the wsgator-full
-build for authorized load tests and the integrated control deck.
+Download the ZIP for your OS from [GitHub Releases](https://github.com/CanisLegatus/wsGator/releases)
+and verify its SHA-256 file. Run `wsgator` to open the control deck.
 
 Requires Rust **1.88+** and a native build toolchain (a C compiler is needed for the TLS dependency). Release CI pins Rust **1.100.1**; a separate job tests the 1.88.0 minimum.
 
